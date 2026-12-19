@@ -101,6 +101,7 @@
                     <DataTemplate>
                         <Button x:Name="TabButton" Style="{StaticResource ToolButton}" ToolTip="{Binding Name}"
                                 Width="Auto" Height="Auto" Padding="2"
+                                AllowDrop="True" PreviewDragOver="Tab_DragOver" PreviewDrop="Tab_Drop"
                                 Tag="{Binding}" Click="Tab_Click" PreviewMouseDown="Tab_MouseDown">
                             <Viewbox Width="{Binding DataContext.LiveDockIconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                      Height="{Binding DataContext.LiveDockIconSize, RelativeSource={RelativeSource AncestorType=ItemsControl}}">

@@ -6,6 +6,9 @@ namespace NexusDock.Models
     public class AppEntry
     {
         public string Path { get; set; } = "";
+        public string Browser { get; set; } = "Windows default";
+        public bool CloseWithPrimary { get; set; }
+        public bool OpenAsApp { get; set; }
         public string Args { get; set; } = "";
         public string Name { get; set; } = "";
     }
@@ -135,6 +138,7 @@ namespace NexusDock.Models
         public string AccentColor { get; set; } = "#FFD60A";
         public bool UseWallpaperColors { get; set; } = false;
         public double Tint { get; set; } = 0.30;          // 0.05 .. 0.85, darkness of the glass
+        public string PrimaryBrowser { get; set; } = "Automatic";
         public int PopoutIconScale { get; set; } = 100;
         public int LiveDockIconSize { get; set; } = 24;
         public bool MatchPinnedIconSize { get; set; }

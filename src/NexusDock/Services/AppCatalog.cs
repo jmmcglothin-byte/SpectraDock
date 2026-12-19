@@ -324,7 +324,7 @@ namespace NexusDock.Services
         public static void Launch(string path, string args = "", string fileToOpen = null) =>
             TryLaunch(path, args, fileToOpen);
 
-        public static bool TryLaunch(string path, string args = "", string fileToOpen = null)
+        public static bool TryLaunch(string path, string args = "", string fileToOpen = null, bool openAsApp = false, string browser = Bookmarks.Default, string primaryBrowser = Bookmarks.Auto)
         {
             try
             {
@@ -335,7 +335,9 @@ namespace NexusDock.Services
                 }
                 if (Targets.IsWeb(path))
                 {
-                    Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                    var browsers = !openAsApp && browser == Bookmarks.Default
+                        ? new Dictionary<string,string>() : Bookmarks.Installed();
+                    using var process = Process.Start(Bookmarks.Request(path, browser, primaryBrowser, openAsApp, browsers));
                     return true;
                 }
                 string target = ResolveTarget(path);
@@ -349,6 +351,12 @@ namespace NexusDock.Services
             }
             catch (Exception ex)
             {
+                if (Targets.IsWeb(path))
+                {
+                    MessageBox.Show("Could not open this bookmark. " + ex.Message, "SpectraDock",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
                 Log.Error("Launch failed: " + path, ex);
                 MessageBox.Show("Couldn't open " + Path.GetFileName(path) + ".\n\n" + ex.Message, "SpectraDock",
                     MessageBoxButton.OK, MessageBoxImage.Warning);

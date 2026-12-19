@@ -27,13 +27,7 @@ namespace NexusDock.Services
         public static string AppId(string path) => path.Substring(StorePrefix.Length);
 
         /// <summary>Turns what you typed ("claude.ai", "www.youtube.com/feed") into a full https:// address, or null.</summary>
-        public static string NormalizeUrl(string text)
-        {
-            text = (text ?? "").Trim();
-            if (text.Length == 0 || text.Contains(' ')) return null;
-            if (!IsWeb(text)) text = "https://" + text;
-            return Uri.TryCreate(text, UriKind.Absolute, out var u) && u.Host.Contains('.') ? u.AbsoluteUri.TrimEnd('/') : null;
-        }
+        public static string NormalizeUrl(string text) => Bookmarks.Address(text, typed: true);
 
         public static string WebName(string url)
         {

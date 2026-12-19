@@ -287,7 +287,7 @@ namespace NexusDock.Views
             var name = Box(); root.Children.Add(name);
             var error = new TextBlock { Foreground = Ui.Danger, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 8) };
             root.Children.Add(error);
-            root.Children.Add(new TextBlock { Text = "Opens in your default browser. Tip: you can also drag a link or the address bar onto the dock.", Foreground = Ui.Dim, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
+            root.Children.Add(new TextBlock { Text = "Choose how to open this bookmark on the next screen. You can also drag a bookmark directly onto a LiveDock icon.", Foreground = Ui.Dim, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var cancel = Ui.Button("Cancel"); cancel.IsCancel = true; cancel.Click += (s, e) => DialogResult = false;
             var ok = Ui.Button("Add"); ok.IsDefault = true;

@@ -120,3 +120,40 @@ Console.WriteLine("Popout layout, scaling, ordering and inheritance checks passe
 
 new NexusDock.Views.DockWindow().CheckScenes();
 Console.WriteLine("LiveDock scene checks passed.");
+
+const string site = "https://example.org/Dev/?q=a&b=c#docs";
+Check(Bookmarks.FromText(site + "\r\nPage title") == site);
+Check(Bookmarks.FromText("# note\n" + site + "\0") == site);
+Check(Bookmarks.Address("example.org/path/", true) == "https://example.org/path/");
+foreach (var invalid in new[] { "file:///C:/demo", "javascript:alert(1)", "http://user:pass@example.com", "not a URL", "https://example.org/\n--extra" })
+    Check(Bookmarks.Address(invalid) == null);
+string shortcut = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".url");
+try
+{
+    File.WriteAllText(shortcut, "[InternetShortcut]\r\nURL=" + site);
+    Check(Bookmarks.Shortcut(shortcut) == site);
+    File.WriteAllText(shortcut, "[InternetShortcut]\nURL=steam://rungameid/123");
+    Check(Bookmarks.IsGameShortcut(shortcut) && Bookmarks.Shortcut(shortcut) == null);
+}
+finally { File.Delete(shortcut); }
+var available = new Dictionary<string,string> { ["Edge"] = "msedge.exe", ["Chrome"] = "chrome.exe", ["Firefox"] = "firefox.exe" };
+var appRequest = Bookmarks.Request(site, Bookmarks.Primary, "Chrome", true, available);
+Check(appRequest.FileName == "chrome.exe" && appRequest.ArgumentList.Single() == "--app=" + site && !appRequest.UseShellExecute);
+Bookmarks.Isolate(appRequest, "dev", site);
+Check(appRequest.ArgumentList.Count(x => x.StartsWith("--user-data-dir=")) == 1);
+Check(Bookmarks.Request(site, "Firefox", "Chrome", false, available).FileName == "firefox.exe");
+Check(Bookmarks.Request(site, Bookmarks.Default, "Chrome", false, available).UseShellExecute);
+Check(Bookmarks.Request(site, Bookmarks.Default, "Chrome", true, available).FileName == "chrome.exe");
+try { Bookmarks.Request(site, "unknown.exe", "Chrome", false, available); throw new Exception("Unexpected browser executable"); }
+catch (InvalidOperationException) {}
+var web = new AppEntry { Path = site, OpenAsApp = true, Browser = Bookmarks.Primary, CloseWithPrimary = true };
+var savedWeb = System.Text.Json.JsonSerializer.Deserialize<AppEntry>(System.Text.Json.JsonSerializer.Serialize(web));
+Check(savedWeb.OpenAsApp && savedWeb.CloseWithPrimary && savedWeb.Browser == Bookmarks.Primary);
+var legacyWeb = System.Text.Json.JsonSerializer.Deserialize<AppEntry>("{}");
+Check(!legacyWeb.OpenAsApp && !legacyWeb.CloseWithPrimary && legacyWeb.Browser == Bookmarks.Default);
+var watch = new Bookmarks.ExitWatch();
+Check(!watch.ShouldClose(false, 0) && !watch.ShouldClose(false, 60000));
+Check(!watch.ShouldClose(true, 62000) && !watch.ShouldClose(false, 64000));
+Check(!watch.ShouldClose(true, 65000) && !watch.ShouldClose(false, 67000));
+Check(!watch.ShouldClose(false, 69999) && watch.ShouldClose(false, 70000));
+Console.WriteLine("Bookmark drop formats, browser routing, isolation, settings and primary exit checks passed.");

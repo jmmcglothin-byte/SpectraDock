@@ -98,7 +98,7 @@ namespace NexusDock.Views
                 EnsureRenderLoop();
                 CheckAddonVersion();
                 bool visible = IsVisible || FloatingPanels.Any(f => f.IsVisible);
-                if (!visible && _session == null) return;
+                if (!visible && _session == null && _webWindows.Count == 0) return;
                 if (_scanPending) return;
                 _scanPending = true;
                 try
@@ -738,6 +738,7 @@ namespace NexusDock.Views
         {
             var running = await Task.Run(() => AppCatalog.RunningExePaths());
             if (_session != null) CheckGroupScenes(running);
+            if (_webWindows.Count > 0 && !_quitting) CheckWebWindows(running);
             foreach (var a in VM.Apps) a.IsRunning = running.Contains(a.ExePath);
         }
 
@@ -785,7 +786,7 @@ namespace NexusDock.Views
                 if (group?.Primary()?.Path == app.Path) StartGroupScene(group);
                 return;
             }
-            if (!AppCatalog.TryLaunch(app.Path, app.Entry.Args)) return;
+            if (!LaunchEntry(app.Entry)) return;
             if (group?.Primary()?.Path == app.Path) StartGroupScene(group);
             CountLaunch(app.Path);
             Bounce((FrameworkElement)sender);
@@ -833,13 +834,23 @@ namespace NexusDock.Views
                 stack.Children.Add(b);
             }
 
-            Item("", "Open", () => { if (!(app.IsRunning && AppCatalog.FocusExisting(app.ExePath))) { AppCatalog.Launch(app.Path, app.Entry.Args); CountLaunch(app.Path); } });
-            Item("", "Open new window", () => { AppCatalog.Launch(app.Path, app.Entry.Args); CountLaunch(app.Path); });
+            Item("", "Open", () =>
+            {
+                if (!(app.IsRunning && AppCatalog.FocusExisting(app.ExePath)) && LaunchEntry(app.Entry)) CountLaunch(app.Path);
+            });
+            if (Targets.IsWeb(app.Path))
+            {
+                Item("", "Open as an app", () => OpenBookmark(app.Entry, true));
+                Item("", "Open in default browser", () => OpenBookmark(app.Entry, false));
+                if (S.ActiveList != Settings.TopListId)
+                    Item("", "Always open with…", () => EditBookmark(app.Entry));
+            }
+            else Item("", "Open new window", () => { if (LaunchEntry(app.Entry)) CountLaunch(app.Path); });
             stack.Children.Add(new TextBlock { Text = "Add to LiveDock", Opacity = 0.65, FontSize = 12, Margin = new Thickness(8, 6, 8, 2) });
             foreach (var list in S.Lists.Where(l => l.Id != S.ActiveList))
             {
                 var l = list;
-                Item(ListIcon(l, 18), l.Name, () => AddToList(l, app.Path, app.Name, app.Entry.Args), indent: 14);
+                Item(ListIcon(l, 18), l.Name, () => AddToList(l, app.Path, app.Name, app.Entry.Args, app.Entry.OpenAsApp, app.Entry.Browser), indent: 14);
             }
             Item("", "Create LiveDock…", () => AddToDock(new[] { app.Entry }, createOnly: true), indent: 14);
             if (!Targets.IsSpecial(app.Path))
@@ -856,10 +867,10 @@ namespace NexusDock.Views
             popup.IsOpen = true;
         }
 
-        private void AddToList(AppList list, string path, string name = null, string args = "")
+        private void AddToList(AppList list, string path, string name = null, string args = "", bool openAsApp = false, string browser = Bookmarks.Default)
         {
-            if (!list.Apps.Any(a => a.Path.Equals(path, StringComparison.OrdinalIgnoreCase) && a.Args == args))
-                list.Apps.Add(new AppEntry { Path = path, Name = name ?? AppCatalog.DisplayName(path), Args = args });
+            if (!list.Apps.Any(a => a.Path.Equals(path, Targets.IsWeb(path) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) && a.Args == args))
+                list.Apps.Add(new AppEntry { Path = path, Name = name ?? AppCatalog.DisplayName(path), Args = args, OpenAsApp = openAsApp, Browser = browser });
             SaveSettings();
             Notify($"Added to {list.Name}");
         }
@@ -1094,29 +1105,81 @@ namespace NexusDock.Views
             CountLaunch(app.Path);
         }
 
-        /// <summary>A web address dragged from a browser (the address bar, a link or a tab), if any.</summary>
         private static string DroppedUrl(IDataObject data)
         {
-            try
+            foreach (var format in new[] { "UniformResourceLocatorW", "text/x-moz-url", "text/uri-list",
+                DataFormats.UnicodeText, "UniformResourceLocator", DataFormats.Text })
             {
-                foreach (var fmt in new[] { "UniformResourceLocatorW", "UniformResourceLocator", DataFormats.UnicodeText, DataFormats.Text })
+                try
                 {
-                    if (!data.GetDataPresent(fmt)) continue;
-                    object o = data.GetData(fmt);
-                    string text = o is System.IO.MemoryStream ms
-                        ? (fmt.EndsWith("W") ? System.Text.Encoding.Unicode : System.Text.Encoding.Default).GetString(ms.ToArray())
-                        : o as string;
-                    text = text?.Split('\0', '\r', '\n')[0].Trim();
-                    if (Targets.IsWeb(text)) return Targets.NormalizeUrl(text);
+                    if (!data.GetDataPresent(format, false)) continue;
+                    var raw = data.GetData(format, false);
+                    string text = raw as string;
+                    if (raw is MemoryStream stream && stream.Length <= 65536)
+                    {
+                        var encoding = format is "UniformResourceLocatorW" or "text/x-moz-url" || format == DataFormats.UnicodeText
+                            ? System.Text.Encoding.Unicode : System.Text.Encoding.UTF8;
+                        text = encoding.GetString(stream.ToArray());
+                    }
+                    if (Bookmarks.FromText(text) is string url) return url;
                 }
+                catch (Exception) { /* Another advertised format may still be readable. */ }
             }
-            catch { }
             return null;
+        }
+
+        private static DragDropEffects BookmarkEffect(DragEventArgs e) =>
+            (e.AllowedEffects & DragDropEffects.Link) != 0 ? DragDropEffects.Link : e.AllowedEffects & DragDropEffects.Copy;
+
+        private static string[] BookmarkFiles(IDataObject data)
+        {
+            if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files &&
+                files.Length > 0 && files.All(f => f.EndsWith(".url", StringComparison.OrdinalIgnoreCase))) return files;
+            return null;
+        }
+
+        private static void BookmarkDragOver(object sender, DragEventArgs e)
+        {
+            if (DroppedUrl(e.Data) == null && BookmarkFiles(e.Data) == null) return;
+            e.Effects = BookmarkEffect(e);
+            e.Handled = true;
+        }
+
+        private void Tab_DragOver(object sender, DragEventArgs e)
+        {
+            if (sender is FrameworkElement { Tag: TabVM tab } && tab.Id != Settings.TopListId)
+                BookmarkDragOver(sender, e);
+        }
+
+        private void Tab_Drop(object sender, DragEventArgs e)
+        {
+            if (sender is FrameworkElement { Tag: TabVM tab } && S.Lists.Find(l => l.Id == tab.Id) is AppList target)
+                DropBookmarks(e, target);
+        }
+
+        private bool DropBookmarks(DragEventArgs e, AppList target)
+        {
+            var url = DroppedUrl(e.Data);
+            var files = url == null ? BookmarkFiles(e.Data) : null;
+            if (url == null && files == null) return false;
+            e.Handled = true;
+            e.Effects = BookmarkEffect(e);
+            if (e.Effects == DragDropEffects.None) return false;
+            // Capture the target now, even if the foreground app changes after the drop.
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (target != null && !S.Lists.Contains(target)) return;
+                if (url != null)
+                    AddToDock(new[] { new AppEntry { Path = url, Name = Targets.WebName(url), OpenAsApp = true, Browser = Bookmarks.Primary } }, target);
+                else
+                    AddToDock(files.Select(f => new AppEntry { Path = f, Name = AppCatalog.DisplayName(f) }), target);
+            }));
+            return true;
         }
 
         private void Window_DragOver(object sender, DragEventArgs e)
         {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) || DroppedUrl(e.Data) != null ? DragDropEffects.Link : DragDropEffects.None;
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) || DroppedUrl(e.Data) != null ? BookmarkEffect(e) : DragDropEffects.None;
             e.Handled = true;
         }
 
@@ -1125,8 +1188,8 @@ namespace NexusDock.Views
 
         private void Window_Drop(object sender, DragEventArgs e)
         {
+            if (DropBookmarks(e, S.Lists.Find(l => l.Id == S.ActiveList))) return;
             string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
-            if (files == null && DroppedUrl(e.Data) is string url) files = new[] { url };
             if (files == null) return;
             var pinnable = files.Where(CanPin).ToList();
             if (pinnable.Count == 0) return;
@@ -2319,6 +2382,8 @@ namespace NexusDock.Views
         public void Quit()
         {
             _quitting = true;
+            foreach (var web in _webWindows) web.Process.Dispose();
+            _webWindows.Clear();
             Cleanup();
             Application.Current.Shutdown();
         }

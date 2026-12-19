@@ -604,6 +604,13 @@ namespace NexusDock.Views
                 EditGroup(created.Id);
             }), ("Manage modules", () => ShowPage("Modules")));
             Hint("Middle-click a list tab to launch every app, even with popouts off.");
+            SubSection("Bookmarks");
+            var installed = Bookmarks.Installed();
+            Pills("Primary browser", new[] { Bookmarks.Auto, Bookmarks.Default }.Concat(installed.Keys).ToArray(),
+                S.PrimaryBrowser, choice => { S.PrimaryBrowser = choice; _dock.SaveSettings(); Rebuild(); });
+            Hint("Automatic uses the first available browser in this order — Edge, Chrome, Brave, then Windows default. Right-click a bookmark for “Open as an app” or “Always open with…”");
+            if (S.PrimaryBrowser != Bookmarks.Auto && S.PrimaryBrowser != Bookmarks.Default && !installed.ContainsKey(S.PrimaryBrowser))
+                Hint("Your saved primary browser is unavailable. Choose another browser above.");
             SubSection("List tabs and popouts");
             bool apps = VisibleModule(ModuleIds.Apps), running = VisibleModule(ModuleIds.Running);
             bool lists = apps || VisibleModule(ModuleIds.Tabs);
@@ -1272,6 +1279,7 @@ namespace NexusDock.Views
                 Margin = new Thickness(0, 15, 0, 6)
             });
             Heading("Apps and primary app");
+            stack.Children.Add(Reason("Drag a bookmark or link onto this LiveDock’s tab or open popout. App windows use Edge, Chrome or Brave when available."));
             stack.Children.Add(Reason("The primary app controls when the scene returns to your default. Removing an app here keeps it installed."));
             // Apps
             foreach (var app in list.Apps.ToList())
@@ -1312,6 +1320,16 @@ namespace NexusDock.Views
                 Grid.SetColumn(rm, 3);
                 row.Children.Add(img); row.Children.Add(label); row.Children.Add(rm);
                 stack.Children.Add(row);
+                if (Targets.IsWeb(a.Path))
+                {
+                    var browserButton = Ui.Button((a.OpenAsApp ? "App window" : "Browser") + " · " + a.Browser + "   ›");
+                    browserButton.HorizontalAlignment = HorizontalAlignment.Left;
+                    browserButton.Margin = new Thickness(28, 0, 0, 8);
+                    browserButton.Padding = new Thickness(8, 3, 8, 3);
+                    browserButton.ToolTip = "Choose how this bookmark opens, including Launch all.";
+                    browserButton.Click += (_, _) => { if (_dock.EditBookmark(a)) Rebuild(); };
+                    stack.Children.Add(browserButton);
+                }
             }
             var addRow = new WrapPanel();
             var addInstalled = Ui.Button("+ Installed app…");
@@ -1332,7 +1350,7 @@ namespace NexusDock.Views
             {
                 var dlg = new WebsiteDialog { Owner = this };
                 if (dlg.ShowDialog() != true) return;
-                _dock.AddToDock(new[] { new AppEntry { Path = dlg.Url, Name = dlg.SiteName } }, list);
+                _dock.AddToDock(new[] { new AppEntry { Path = dlg.Url, Name = dlg.SiteName, OpenAsApp = true, Browser = Bookmarks.Primary } }, list);
             };
             var addApp = Ui.Button("+ File…");
             addApp.ToolTip = "Browse for an .exe, shortcut or script";

@@ -13,9 +13,19 @@ namespace NexusDock.Views
     {
         internal void AddToDock(IEnumerable<AppEntry> source, AppList destination = null, bool createOnly = false)
         {
-            var apps = source.Where(a => !string.IsNullOrWhiteSpace(a.Path))
+            AppEntry ResolveBookmark(AppEntry a)
+            {
+                if (Targets.IsWeb(a.Path)) return Bookmarks.Address(a.Path) == null ? null : a;
+                if (!a.Path.EndsWith(".url", StringComparison.OrdinalIgnoreCase)) return a;
+                if (Bookmarks.Shortcut(a.Path) is string address)
+                    return new AppEntry { Path = address, Name = System.IO.Path.GetFileNameWithoutExtension(a.Path), OpenAsApp = true, Browser = Bookmarks.Primary };
+                // Keep existing game launchers such as Steam Internet shortcuts as files.
+                if (Bookmarks.IsGameShortcut(a.Path)) return a;
+                return null;
+            }
+            var apps = source.Where(a => !string.IsNullOrWhiteSpace(a.Path)).Select(ResolveBookmark).Where(a => a != null)
                 .DistinctBy(a => (a.Path, a.Args)).ToList();
-            if (apps.Count == 0) return;
+            if (apps.Count == 0) { Notify("Choose a valid HTTP or HTTPS bookmark."); return; }
             destination ??= S.Lists.Find(l => l.Id == S.ActiveList) ?? S.Lists.Find(l => l.Name == "Pinned");
             var dialog = new Window
             {
@@ -33,6 +43,22 @@ namespace NexusDock.Views
             root.Children.Add(heading);
             if (apps.Count > 1)
                 root.Children.Add(LiveText(string.Join(", ", apps.Select(EntryName)), 13, Ui.Dim));
+
+            var websites = apps.Where(a => Targets.IsWeb(a.Path)).ToList();
+            bool appWindow = websites.Count > 0 && websites.All(a => a.OpenAsApp);
+            if (websites.Count > 0)
+            {
+                var address = LiveText(string.Join(", ", websites.Select(a => new Uri(a.Path).Host).Distinct()), 13, Ui.Dim);
+                address.ToolTip = string.Join(Environment.NewLine, websites.Select(a => a.Path));
+                root.Children.Add(address);
+                var mode = Ui.Switch(appWindow, enabled => appWindow = enabled,
+                    websites.Count == 1 ? "Open in a dedicated app window" : "Open bookmarks in dedicated app windows");
+                mode.Margin = new Thickness(0, 12, 0, 4);
+                root.Children.Add(mode);
+                var hint = LiveText("App windows use Edge, Chrome or Brave. Turn off for your default browser. Right-click a saved bookmark to change browsers.", 12, Ui.Dim);
+                hint.TextWrapping = TextWrapping.Wrap;
+                root.Children.Add(hint);
+            }
 
             var name = new TextBox
             {
@@ -104,7 +130,7 @@ namespace NexusDock.Views
             foreach (var app in apps)
                 if (!destination.Apps.Any(a => string.Equals(a.Path, app.Path, Targets.IsWeb(app.Path)
                     ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) && a.Args == app.Args))
-                    destination.Apps.Add(new AppEntry { Path = app.Path, Name = EntryName(app), Args = app.Args });
+                    destination.Apps.Add(new AppEntry { Path = app.Path, Name = EntryName(app), Args = app.Args, OpenAsApp = Targets.IsWeb(app.Path) && appWindow, Browser = Targets.IsWeb(app.Path) && !appWindow ? Bookmarks.Default : app.Browser });
 
             if (create)
             {

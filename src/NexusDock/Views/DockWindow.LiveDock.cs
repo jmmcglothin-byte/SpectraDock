@@ -210,6 +210,16 @@ namespace NexusDock.Views
                 bool launchGroup = app == primary && group.LaunchAll && count > 1;
                 button.ToolTip = name + (launchGroup ? " · Launch all" : app == primary ? " · Primary" : "");
                 System.Windows.Automation.AutomationProperties.SetName(button, (string)button.ToolTip);
+                if (Targets.IsWeb(app.Path))
+                {
+                    button.ToolTip += " · Right-click for browser options";
+                    button.PreviewMouseRightButtonUp += (_, e) =>
+                    {
+                        e.Handled = true;
+                        popup.IsOpen = false;
+                        ShowBookmarkMenu(anchor, app);
+                    };
+                }
                 button.Click += async (_, _) =>
                 {
                     popup.IsOpen = false;
@@ -297,6 +307,12 @@ namespace NexusDock.Views
             shell.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) popup.IsOpen = false; };
             System.Windows.Documents.TextElement.SetFontFamily(shell, Ui.Font);
             System.Windows.Documents.TextElement.SetFontSize(shell, 13);
+            shell.AllowDrop = true;
+            shell.PreviewDragOver += BookmarkDragOver;
+            shell.PreviewDrop += (_, e) =>
+            {
+                if (DropBookmarks(e, group)) popup.IsOpen = false;
+            };
             popup.Child = shell;
             popup.IsOpen = true;
             AnimatePanel(shell, side);
@@ -327,7 +343,7 @@ namespace NexusDock.Views
                     if (!AppCatalog.FocusPlainApp(app.Path, app.Args))
                     {
                         if (_recentStarts.ContainsKey(key)) continue;
-                        if (!AppCatalog.TryLaunch(app.Path, app.Args)) continue;
+                        if (!LaunchEntry(app)) continue;
                         _recentStarts[key] = Environment.TickCount64 + 1500;
                         CountLaunch(app.Path);
                         if (app != entries[^1]) await Task.Delay(160);
