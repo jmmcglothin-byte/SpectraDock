@@ -208,7 +208,7 @@ namespace NexusDock.Views
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 button.Background = Frozen(Color.FromArgb(35, 185, 220, 250));
                 bool launchGroup = app == primary && group.LaunchAll && count > 1;
-                button.ToolTip = name + (launchGroup ? " · Launch all" : app == primary ? " · Primary" : "");
+                button.ToolTip = name + (launchGroup ? " · Multi Launch" : app == primary ? " · Primary" : "");
                 System.Windows.Automation.AutomationProperties.SetName(button, (string)button.ToolTip);
                 if (Targets.IsWeb(app.Path))
                 {
@@ -280,6 +280,7 @@ namespace NexusDock.Views
             };
             _liveAction = launch;
             launch.SetColor(LaunchColor(S.SignalRgbEnabled && _srgb.IsStreaming ? _rgbFrame : null));
+            if (count > 1) launch.ToolTip = "Multi Launch — open all apps and bookmarks in " + group.Name;
             launch.Style = (Style)FindResource("LiveDockAction");
             launch.FontWeight = FontWeights.SemiBold;
             launch.Margin = new Thickness(0);

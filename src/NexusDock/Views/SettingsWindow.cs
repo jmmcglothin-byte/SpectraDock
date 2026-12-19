@@ -603,7 +603,7 @@ namespace NexusDock.Views
                 Changed(true);
                 EditGroup(created.Id);
             }), ("Manage modules", () => ShowPage("Modules")));
-            Hint("Middle-click a list tab to launch every app, even with popouts off.");
+            Hint("Multi Launch opens all apps and bookmarks in a LiveDock. Middle-click its tab to use it even with popouts off.");
             SubSection("Bookmarks");
             var installed = Bookmarks.Installed();
             Pills("Primary browser", new[] { Bookmarks.Auto, Bookmarks.Default }.Concat(installed.Keys).ToArray(),
@@ -806,7 +806,7 @@ namespace NexusDock.Views
                 ("Ctrl+Alt+D", S.DockOnTop ? "Show or hide the dock" : "Bring the dock to the front; press again to hide it"),
                 ("Ctrl+Alt+T", "Peek at the Windows taskbar while it's kept hidden"),
                 ("Shift+click an app", "Open a new window instead of switching to the open one"),
-                ("Middle-click a list tab", "Open every app in that list"),
+                ("Middle-click a list tab", "Use Multi Launch to open all apps and bookmarks"),
             })
             {
                 var line = new Grid { Margin = new Thickness(0, 3, 0, 3) };
@@ -1326,7 +1326,7 @@ namespace NexusDock.Views
                     browserButton.HorizontalAlignment = HorizontalAlignment.Left;
                     browserButton.Margin = new Thickness(28, 0, 0, 8);
                     browserButton.Padding = new Thickness(8, 3, 8, 3);
-                    browserButton.ToolTip = "Choose how this bookmark opens, including Launch all.";
+                    browserButton.ToolTip = "Choose how this bookmark opens on its own and during Multi Launch.";
                     browserButton.Click += (_, _) => { if (_dock.EditBookmark(a)) Rebuild(); };
                     stack.Children.Add(browserButton);
                 }
@@ -1400,13 +1400,14 @@ namespace NexusDock.Views
                 stack.Children.Add(Reason(list.SyncLaunchColor && S.SignalRgbEnabled
                     ? "Uses the live scene when connected and the primary color otherwise."
                     : "The launch button uses the dock’s primary color."));
-            Heading("Launch behavior");
+            Heading("Multi Launch");
             if (inactive != null) stack.Children.Add(Reason("The primary tile is only available in a popout. " + inactive));
-            Option("Launch all apps when I click the primary tile", list.LaunchAll, v => list.LaunchAll = v,
-                inactive ?? (list.Apps.Count < 2 ? "Add a second app to launch a group." : null));
+            Option("Launch all apps and bookmarks from the primary tile", list.LaunchAll, v => list.LaunchAll = v,
+                inactive ?? (list.Apps.Count < 2 ? "Add a second app or bookmark to use Multi Launch." : null));
 
             if (list.Apps.Count > 1 && inactive == null)
-                stack.Children.Add(Reason("The Launch all button always opens every app. This choice only changes the primary tile."));
+                stack.Children.Add(Reason("Launch all opens the whole group. This switch only changes what the primary tile does."));
+            Heading("SignalRGB");
             var mode = Pills("SignalRGB on launch", new[] { "Global", "Keep", "Custom" },
                 list.EffectiveSceneMode(), choice =>
                 {
