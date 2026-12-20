@@ -101,6 +101,14 @@ namespace NexusDock.ViewModels
         public double SepWidth => IsHorizontal ? 1 : 28;
         public double SepHeight => IsHorizontal ? 28 : 1;
 
+        private double _gaugeSize = Settings.DefaultGaugeSize;
+        public double GaugeSize
+        {
+            get => _gaugeSize;
+            set { if (Set(ref _gaugeSize, value)) Raise(nameof(GaugeLabelSize)); }
+        }
+        public double GaugeLabelSize => Math.Clamp(Math.Round(_gaugeSize / 3.6), 10, 15);
+
         private double _liveDockIconSize = 24;
         public double LiveDockIconSize { get => _liveDockIconSize; set => Set(ref _liveDockIconSize, value); }
 

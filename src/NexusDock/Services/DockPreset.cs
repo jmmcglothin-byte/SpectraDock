@@ -46,6 +46,7 @@ internal sealed class DockPreset
         if (p.Layout is { } l)
         {
             Require(l.HorizontalEdge is "Top" or "Bottom" && l.VerticalEdge is "Left" or "Right");
+            Require(l.MainGaugeSize is >= Settings.MinGaugeSize and <= Settings.MaxGaugeSize);
             Require(l.PopoutIconScale == PopoutLayout.ClampScale(l.PopoutIconScale));
             Require(l.LiveDockIconSize is >= 24 and <= 96);
             Require(l.IconSize is >= 32 and <= 64 && l.DockScale is >= .7 and <= 1.5);
@@ -134,6 +135,7 @@ internal sealed class DockPreset
         public required string VerticalEdge { get; init; }
         public required string HorizontalEdge { get; init; }
         public required double DockScale { get; init; }
+        public int MainGaugeSize { get; init; } = Settings.DefaultGaugeSize;
         public int PopoutIconScale { get; init; } = 100;
         public int LiveDockIconSize { get; init; } = 24;
         public bool MatchPinnedIconSize { get; init; }
@@ -148,6 +150,7 @@ internal sealed class DockPreset
             HorizontalEdge = s.HorizontalEdge,
             DockScale = s.DockScale,
             IconSize = s.IconSize,
+            MainGaugeSize = s.MainGaugeSize,
             PopoutIconScale = s.PopoutIconScale,
             LiveDockIconSize = s.LiveDockIconSize,
             MatchPinnedIconSize = s.MatchPinnedIconSize,
@@ -162,6 +165,7 @@ internal sealed class DockPreset
             s.HorizontalEdge = HorizontalEdge;
             s.DockScale = DockScale;
             s.IconSize = IconSize;
+            s.MainGaugeSize = MainGaugeSize;
             s.PopoutIconScale = PopoutIconScale;
             s.LiveDockIconSize = LiveDockIconSize;
             s.MatchPinnedIconSize = MatchPinnedIconSize;

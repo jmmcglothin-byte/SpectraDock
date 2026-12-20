@@ -7,6 +7,7 @@ source.DockStyle = "Frosted";
 source.ZoneRings = true;
 source.Vertical = true;
 source.LiveDockIconSize = 96;
+source.MainGaugeSize = 54;
 source.PopoutIconScale = 125;
 source.MatchPinnedIconSize = true;
 source.DockScale = 1.3;
@@ -38,6 +39,7 @@ foreach (var (theme, layout) in new[] { (true,false), (false,true), (true,true) 
     DockPreset.Parse(data).Apply(local);
     Check(local.SignalRgbEnabled && local.DockMonitor == "local");
     Check(local.Vertical == layout && local.ZoneRings == theme);
+    Check(local.MainGaugeSize == (layout ? 54 : 36));
     Check(local.PopoutIconScale == (layout ? 125 : 100));
     Check(local.LiveDockIconSize == (layout ? 96 : 24) && local.MatchPinnedIconSize == layout);
     Check(DockPreset.Capture(local,theme,layout).Encode() == data);
@@ -49,13 +51,27 @@ foreach (var (theme, layout) in new[] { (true,false), (false,true), (true,true) 
 var valid = DockPreset.Capture(source).Encode();
 var legacy = System.Text.Json.Nodes.JsonNode.Parse(valid)!;
 var oldLayout = legacy["Layout"]!.AsObject();
+oldLayout.Remove("MainGaugeSize");
 oldLayout.Remove("PopoutIconScale");
 oldLayout.Remove("LiveDockIconSize");
 oldLayout.Remove("MatchPinnedIconSize");
 var previous = DockPreset.Parse(legacy.ToJsonString()).Layout;
-Check(previous.PopoutIconScale == 100);
+Check(previous.MainGaugeSize == 36 && previous.PopoutIconScale == 100);
+var gaugeSettings = new Settings { MainGaugeSize = 54 };
+var gaugePanel = new PanelLayout { IsMain = true, Modules = new() { ModuleIds.Gauges } };
+gaugeSettings.Panels.Add(gaugePanel);
+Check(gaugeSettings.GaugeDiameter() == 54);
+gaugePanel.IsMain = false;
+Check(gaugeSettings.GaugeDiameter() == 36 && gaugeSettings.MainGaugeSize == 54);
+gaugePanel.IsMain = true;
+Check(gaugeSettings.GaugeDiameter() == 54);
+gaugeSettings.MainGaugeSize = 90;
+Check(gaugeSettings.GaugeDiameter() == 72);
+gaugeSettings.MainGaugeSize = 0;
+Check(gaugeSettings.GaugeDiameter() == 32);
 Check(previous.LiveDockIconSize == 24 && !previous.MatchPinnedIconSize);
 foreach (var bad in new[] { "{}", "null", "[]", valid.Replace("/1","/2"), valid.Replace("1.7","9.9"),
+    valid.Replace("54,", "31,"), valid.Replace("54,", "73,"),
     valid.Replace("125,", "151,"), valid.Replace("125,", "49,"),
     valid.Replace("96,", "97,"), valid.Replace("96,", "23,"),
     valid.Replace("#DA8234","black"), valid.Replace("media","tools"), valid.Replace("media","unknown"),

@@ -139,6 +139,11 @@ namespace NexusDock.Models
         public bool UseWallpaperColors { get; set; } = false;
         public double Tint { get; set; } = 0.30;          // 0.05 .. 0.85, darkness of the glass
         public string PrimaryBrowser { get; set; } = "Automatic";
+        public const int MinGaugeSize = 32, MaxGaugeSize = 72, DefaultGaugeSize = 36;
+        public int MainGaugeSize { get; set; } = DefaultGaugeSize;
+        public bool GaugesOnMainDock() => Panels.Exists(p => p.IsMain && p.Modules.Contains(ModuleIds.Gauges));
+        public int GaugeDiameter() => GaugesOnMainDock()
+            ? Math.Clamp(MainGaugeSize, MinGaugeSize, MaxGaugeSize) : DefaultGaugeSize;
         public int PopoutIconScale { get; set; } = 100;
         public int LiveDockIconSize { get; set; } = 24;
         public bool MatchPinnedIconSize { get; set; }

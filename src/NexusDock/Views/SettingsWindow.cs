@@ -155,7 +155,7 @@ namespace NexusDock.Views
         private bool IsKeyboardFocusWithinEditor() => Keyboard.FocusedElement is TextBox;
         private string RuleState() => _page switch
         {
-            "Appearance" or "Gauges" => $"{S.SignalRgbEnabled && _dock.SignalRgbStreaming}/{S.HiddenModules.Count}/{string.Join(",", S.HiddenModules)}",
+            "Appearance" or "Gauges" => $"{S.SignalRgbEnabled && _dock.SignalRgbStreaming}/{S.GaugesOnMainDock()}/{S.HiddenModules.Count}/{string.Join(",", S.HiddenModules)}",
             "Modules" or "Layout" or "Apps" or "Tools" => string.Join("|", S.Panels.Select(p => p.Id + string.Join(",", p.Modules))) + SystemParameters.ClientAreaAnimation,
             _ => ""
         };
@@ -507,7 +507,16 @@ namespace NexusDock.Views
         private void PageGauges()
         {
             Section("Gauges & alerts");
-            if (!VisibleModule(ModuleIds.Gauges)) Hint("Gauges are hidden in Modules. Alerts can still run in the background.");
+            var size = SliderRow("Main dock gauge size", Settings.MinGaugeSize, Settings.MaxGaugeSize,
+                S.MainGaugeSize, v => $"{v:0} px", _ => _dock.SaveSettings(), v =>
+                {
+                    S.MainGaugeSize = (int)Math.Round(v);
+                    _dock.RefreshGaugeSize();
+                });
+            Locked(size, !S.GaugesOnMainDock(), !VisibleModule(ModuleIds.Gauges)
+                ? "Show Gauges in Modules to resize them. Alerts can still run while hidden."
+                : "Gauges are on a floating panel. In Modules, select Return beside Gauges to use this slider.");
+            if (S.GaugesOnMainDock()) Hint("Resizes the CPU, GPU and RAM rings together. The original size is 36 px.");
 
             bool needsPawn = !SensorHost.PawnIoInstalled() || _dock.LastSensors?.CpuNeedsPawnIo == true;
 

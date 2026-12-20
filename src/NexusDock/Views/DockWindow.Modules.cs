@@ -58,9 +58,12 @@ namespace NexusDock.Views
         // Layout
         // =====================================================================
 
+        internal void RefreshGaugeSize() => VM.GaugeSize = S.GaugeDiameter();
+
         public void ApplyModuleLayout()
         {
             SettingsStore.NormalizeLayout(S);
+            RefreshGaugeSize();
             foreach (var f in _frames.Values)
                 if (f.Parent is Panel p) p.Children.Remove(f);
 

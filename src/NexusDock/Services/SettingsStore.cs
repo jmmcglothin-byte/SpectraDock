@@ -106,6 +106,7 @@ namespace NexusDock.Services
             MigrateModuleSwitches(s);
             NormalizeLayout(s);
             s.Tint = Math.Clamp(s.Tint, 0.05, 0.85);
+            s.MainGaugeSize = Math.Clamp(s.MainGaugeSize, Settings.MinGaugeSize, Settings.MaxGaugeSize);
             s.PopoutIconScale = PopoutLayout.ClampScale(s.PopoutIconScale);
             s.LiveDockIconSize = Math.Clamp(s.LiveDockIconSize, 24, 96);
             s.IconSize = Math.Clamp(s.IconSize, 32, 64);
