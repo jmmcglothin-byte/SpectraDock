@@ -301,10 +301,9 @@ namespace NexusDock.Views
             };
             panel.Children.Add(launch);
 
-            var outline = new LinearGradientBrush(_primary, _accent, 25);
             var glass = new Border
             {
-                BorderBrush = outline, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(13),
+                Padding = new Thickness(1.5), CornerRadius = new CornerRadius(13),
                 Child = new Border { Background = Frozen(Color.FromArgb(85, 3, 10, 25)), CornerRadius = new CornerRadius(12), Child = panel }
             };
             // Share the dock's live glass bitmap, including the SignalRGB glass zone.
@@ -312,7 +311,11 @@ namespace NexusDock.Views
                 glass.SetBinding(Border.BackgroundProperty, new Binding("TintBrush") { Source = VM });
             else
                 glass.Background = new LinearGradientBrush(_primary, _accent, 32) { Opacity = .34 };
-            var shell = new Border { UseLayoutRounding = true, SnapsToDevicePixels = true, Background = Frozen(Color.FromRgb(9, 19, 35)), CornerRadius = new CornerRadius(13), Child = glass };
+            var layers = new Grid();
+            layers.Children.Add(glass);
+            layers.Children.Add(NeonGlow.Mirror(13));
+            layers.Children.Add(NeonCore.Mirror(13));
+            var shell = new Border { UseLayoutRounding = true, SnapsToDevicePixels = true, Background = Frozen(Color.FromRgb(9, 19, 35)), CornerRadius = new CornerRadius(13), Child = layers };
             shell.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) popup.IsOpen = false; };
             System.Windows.Documents.TextElement.SetFontFamily(shell, Ui.Font);
             System.Windows.Documents.TextElement.SetFontSize(shell, 13);

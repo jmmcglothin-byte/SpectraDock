@@ -17,10 +17,35 @@ namespace NexusDock.Controls
         public double Radius { get; set; } = 8;
         public double Inset { get; set; } = 2;
 
+        private event Action<Color[]> Frame;
+
+        // Reuse the current frame even when a solid border has stopped repainting.
+        // The mirror draws its own perimeter, so wide and tall hosts keep equal line widths.
+        internal NeonBorder Mirror(double radius)
+        {
+            var copy = new NeonBorder
+            {
+                IsHitTestVisible = false, Thickness = Thickness, Radius = radius, Inset = Inset
+            };
+            void Follow(DependencyProperty property) => copy.SetBinding(property,
+                new System.Windows.Data.Binding(property.Name) { Source = this, Mode = System.Windows.Data.BindingMode.OneWay });
+            Follow(VisibilityProperty);
+            Follow(OpacityProperty);
+            Follow(EffectProperty);
+            copy.Loaded += (_, _) =>
+            {
+                copy.SetColors(_colors);
+                Frame += copy.SetColors;
+            };
+            copy.Unloaded += (_, _) => Frame -= copy.SetColors;
+            return copy;
+        }
+
         public void SetColors(Color[] colors)
         {
             if (colors == null || colors.Length == 0) return;
             _colors = colors;
+            Frame?.Invoke(colors);
             InvalidateVisual();
         }
 

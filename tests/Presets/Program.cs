@@ -189,3 +189,26 @@ var edge = IconPixels.Enlarge(new byte[] { 0,0,0,0, 255,255,255,255, 0,0,0,0, 25
 Check(edge[3] == 0 && edge[^1] == 255 && edge.Any(x => x > 0 && x < 255));
 Check(edge.Select((v,i) => v == edge[(i/4)*4+3]).All(x => x));
 Console.WriteLine("Icon transparency, sizing, padding and resampling checks passed.");
+
+// A light emblem with an already blurred edge, including a faux high-res shell image.
+foreach (int side in new[] { 32, 48, 256 })
+{
+    byte[] mark = new byte[side * side * 4];
+    for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++)
+        {
+            int alpha = Math.Clamp((x - side/2) * 40 + 128, 0, 255);
+            Array.Fill(mark, (byte)alpha, (x + y*side)*4, 4);
+        }
+    Check(IconPixels.IsLightStencil(mark));
+    var crisp = IconPixels.RenderStencil(mark, side, 320);
+    var soft = IconPixels.Enlarge(mark, side, 320);
+    int Fringe(byte[] img) => img.Count(v => v > 35 && v < 220);
+    Check(Fringe(crisp) < Fringe(soft));
+    Check(crisp[0] == 0 && crisp[^1] == 255);
+    Check(crisp.Select((v,i) => v <= crisp[(i/4)*4+3]).All(v => v));
+    for (int i = 0; i < mark.Length; i += 4) mark[i] = 0;
+    Check(!IconPixels.IsLightStencil(mark));
+}
+Check(!IconPixels.IsLightStencil(Enumerable.Repeat((byte)255, 32*32*4).ToArray()));
+Console.WriteLine("Icon edge and full-color exclusion checks passed.");

@@ -26,6 +26,80 @@ namespace NexusDock.Services
                 Math.Clamp((top + bottom + 1 - side) / 2, 0, size - side), side);
         }
 
+        // Only nearly white, opaque artwork on a transparent canvas qualifies.
+        // Reject colored marks, photos, gradients and white-on-dark square tiles.
+        internal static bool IsLightStencil(byte[] pixels)
+        {
+            int clear = 0, solid = 0, neutral = 0, light = 0, opaque = 0;
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                int a = pixels[i+3];
+                if (a < 16) clear++;
+                if (a < 128) continue;
+                int lo = Math.Min(pixels[i], Math.Min(pixels[i+1], pixels[i+2]));
+                int hi = Math.Max(pixels[i], Math.Max(pixels[i+1], pixels[i+2]));
+                solid++;
+                if (hi - lo <= 10) neutral++;
+                if (lo >= a * .87) light++;
+                if (a >= 240 && lo >= 220) opaque++;
+            }
+            return clear > pixels.Length / 16 && solid >= 16 && opaque > solid * .25
+                && neutral >= solid * .99 && light >= solid * .88;
+        }
+
+        // Smooth pixel steps in the coverage field, then use the local gradient to
+        // give the outline a narrow antialiased edge even for a blurry source.
+        internal static byte[] RenderStencil(byte[] source, int size, int output)
+        {
+            var result = Enlarge(source, size, output);
+            var field = new float[output * output];
+            var scratch = new float[field.Length];
+            for (int i = 0; i < field.Length; i++)
+                field[i] = result[4*i+3];
+
+            int radius = Math.Max(1, (int)Math.Round(.4 * output / size));
+            void Smooth(int step, int line)
+            {
+                for (int y = 0; y < output; y++)
+                {
+                    int start = y * line;
+                    float sum = 0;
+                    for (int k = -radius; k <= radius; k++)
+                        sum += field[start + Math.Clamp(k, 0, output - 1) * step];
+                    for (int x = 0; x < output; x++)
+                    {
+                        scratch[start + x*step] = sum / (2*radius+1);
+                        sum += field[start + Math.Min(output-1, x+radius+1)*step]
+                             - field[start + Math.Max(0, x-radius)*step];
+                    }
+                }
+                (field, scratch) = (scratch, field);
+            }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                Smooth(1, output);
+                Smooth(output, 1);
+            }
+            for (int i = 0; i < field.Length; i++)
+            {
+                int j = i * 4;
+                int a = result[j+3];
+                if (a == 0 || a == 255) continue;
+                int x = i % output;
+                double dx = field[x == output-1 ? i : i+1] - field[x == 0 ? i : i-1];
+                double dy = field[i+output >= field.Length ? i : i+output] - field[i < output ? i : i-output];
+                double width = Math.Clamp(Math.Sqrt(dx*dx + dy*dy), 24, 128);
+                double t = Math.Clamp(.5 + (field[i] - 127.5) / width, 0, 1);
+                double coverage = t*t*(3-2*t);
+                // Preserve faint tips and holes while narrowing the soft fringe.
+                int alpha = (int)Math.Round(.12 * a + .88 * coverage * 255);
+                for (int c = 0; c < 3; c++)
+                    result[j+c] = (byte)Math.Min(alpha, (result[j+c] * alpha + a/2) / a);
+                result[j+3] = (byte)alpha;
+            }
+            return result;
+        }
+
         private static double Cubic(double a, double b, double c, double d, double t) =>
             b + .5 * t * (c - a + t * (2*a - 5*b + 4*c - d + t * (3*(b-c) + d-a)));
 
