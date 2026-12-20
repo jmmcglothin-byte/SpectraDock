@@ -350,6 +350,15 @@ Console.WriteLine("Independent mini dock icon settings and backward-compatible d
         Check(WebpIcon.Import(pngInput, false, null).Pixels[0][3] == 128);
         var staticCrop = IconCrop.Fit.Save(Convert.FromBase64String(animatedWebp), cropDir, false);
         Check(staticCrop.EndsWith(".png"));
+        string themes = IconCrop.ThemeFolder(cropDir);
+        Check(Directory.Exists(themes) && themes == Path.Combine(cropDir, "Themes", "Icons"));
+        string fakeIcon = Path.Combine(themes, "fake.ico");
+        File.Copy(pngFile, fakeIcon);
+        Check(!IconCrop.IsIconFile(fakeIcon) && !IconCrop.IsIconFile(pngFile));
+        File.WriteAllText(Path.Combine(cropDir, "ignore.tmp"), "partial");
+        File.Copy(pngFile, Path.Combine(themes, "not-in-gallery.png"));
+        var gallery = IconCrop.SavedFiles(cropDir);
+        Check(gallery.Length == 3 && gallery.Contains(savedAnimation) && gallery.Contains(pngFile) && gallery.Contains(staticCrop));
     }
     finally { if (Directory.Exists(cropDir)) Directory.Delete(cropDir, true); }
     try { DecodeWebp("AAAA", true); Check(false); } catch (InvalidDataException) { }

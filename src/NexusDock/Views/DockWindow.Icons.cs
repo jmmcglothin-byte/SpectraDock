@@ -3,6 +3,8 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using NexusDock.Services;
+using NexusDock.Models;
+using System.Windows.Media;
 
 namespace NexusDock.Views
 {
@@ -34,49 +36,45 @@ namespace NexusDock.Views
             }
         }
 
-        private void ShowIconOptions(FrameworkElement anchor,string path)
+        private void ChangeIcon(string name, string path, AppList mini = null)
         {
-            var popup=NewPopup(anchor);
-            var panel=new StackPanel { MinWidth=215 };
-            bool chosen=S.IconChoices.TryGetValue(path,out var file);
-            void Add(string glyph,string title,Action action,bool active=false)
+            var picker = new ChangeIconWindow(mini?.Name ?? name, mini != null) { Owner = this };
+            if (picker.ShowDialog() != true) return;
+            if (mini != null)
             {
-                var row=MenuButton(active ? "\uE73E" : glyph,title);
-                row.Click+=(_,_)=>{ popup.IsOpen=false; action(); };
-                panel.Children.Add(row);
+                mini.LauncherIconPath = picker.Selection ?? "";
+                SaveSettings();
+                RebuildApps();
+                _settingsWindow?.RefreshGroup(mini);
+                return;
             }
-            Add("\uE790","Use global settings",()=>{ S.IconChoices.Remove(path); RefreshArtwork(); },!chosen);
-            Add("\uE777","Restore original icon",()=>{ S.IconChoices[path]=""; RefreshArtwork(); },chosen && string.IsNullOrEmpty(file));
-            Add("\uE8B9","Replace icon…",()=>PickArtwork(path),!string.IsNullOrEmpty(file));
-            popup.Child=PopupChrome(panel);
-            popup.IsOpen=true;
+            if (picker.Selection == null) S.IconChoices.Remove(path);
+            else S.IconChoices[path] = picker.Selection;
+            RefreshArtwork();
         }
 
-        private async void PickArtwork(string path)
+        // Keep the All Apps list cheap. Only load an override for customized entries.
+        private Image MenuIcon(string path, ImageSource fallback, int size)
         {
-            var picker=new Microsoft.Win32.OpenFileDialog
-            {
-                Title="Choose artwork • WebP and PNG preferred",
-                Filter="Icons and images|*.ico;*.png;*.webp;*.jpg;*.jpeg;*.svg|Preferred — WebP and PNG|*.webp;*.png|Simple SVG paths|*.svg"
-            };
-            if (picker.ShowDialog(this)!=true) return;
-            var file=picker.FileName;
-            try
-            {
-                if (System.IO.Path.GetExtension(file).ToLowerInvariant() is ".png" or ".webp" or ".jpg" or ".jpeg")
+            var image = new Image { Source = fallback, Width = size, Height = size, Margin = new Thickness(0, 0, 10, 0) };
+            if (!string.IsNullOrEmpty(path) && S.IconChoices.ContainsKey(path))
+                image.Loaded += async (_, _) =>
                 {
-                    file = await IconCropWindow.PickAsync(this, file, false);
-                    if (file == null) return;
-                }
-                await Task.Run(()=>AppCatalog.ReadArtwork(file));
-                S.IconChoices[path]=file;
-                RefreshArtwork();
-            }
-            catch (Exception ex)
-            {
-                Log.Error("Select artwork",ex);
-                Notify("Choose a local WebP, PNG, JPG, ICO or simple filled-path SVG with a viewBox, up to 8 MB.",true);
-            }
+                    try { image.Source = await Task.Run(() => AppCatalog.DockIcon(path)) ?? fallback; }
+                    catch (Exception ex) { Log.Error("App menu icon", ex); }
+                };
+            return image;
+        }
+
+        private void ShowTileMenu(FrameworkElement anchor, AppEntry app)
+        {
+            var popup = NewPopup(anchor);
+            var panel = new StackPanel { MinWidth = 190 };
+            var change = MenuButton("", "Change icon…");
+            change.Click += (_, _) => { popup.IsOpen = false; ChangeIcon(EntryName(app), app.Path); };
+            panel.Children.Add(change);
+            popup.Child = PopupChrome(panel);
+            popup.IsOpen = true;
         }
     }
 }

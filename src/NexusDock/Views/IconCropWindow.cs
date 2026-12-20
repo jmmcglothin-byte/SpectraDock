@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using NexusDock.Services;
 
 namespace NexusDock.Views
@@ -24,8 +25,28 @@ namespace NexusDock.Views
                     throw new InvalidDataException();
                 using var input = File.OpenRead(path);
                 if (input.Length < 12 || input.Length > 8 * 1024 * 1024) throw new InvalidDataException();
-                var bytes = new byte[(int)input.Length];
-                input.ReadExactly(bytes);
+                byte[] bytes;
+                if (path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+                {
+                    var svg = AppCatalog.ReadArtwork(path);
+                    var ratio = 1024 / Math.Max(svg.Width, svg.Height);
+                    int w = Math.Max(1, (int)Math.Round(svg.Width * ratio));
+                    int h = Math.Max(1, (int)Math.Round(svg.Height * ratio));
+                    var visual = new DrawingVisual();
+                    using (var context = visual.RenderOpen()) context.DrawImage(svg, new Rect(0, 0, w, h));
+                    var raster = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+                    raster.Render(visual);
+                    var encoder = new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(raster));
+                    using var output = new MemoryStream();
+                    encoder.Save(output);
+                    bytes = output.ToArray();
+                }
+                else
+                {
+                    bytes = new byte[(int)input.Length];
+                    input.ReadExactly(bytes);
+                }
                 var preview = WebpIcon.Import(new MemoryStream(bytes, false), false, null);
                 return (bytes, preview);
             });

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Runtime.InteropServices;
 using SkiaSharp;
@@ -9,6 +10,27 @@ namespace NexusDock.Services
     // All offsets use fractions of the crop square, independent of window DPI.
     internal readonly record struct IconCrop(double Zoom, double X, double Y)
     {
+        internal static string ThemeFolder(string root) =>
+            Directory.CreateDirectory(Path.Combine(root, "Themes", "Icons")).FullName;
+
+        internal static string[] SavedFiles(string directory) =>
+            Directory.CreateDirectory(directory).EnumerateFiles()
+                .Where(f => f.Extension.ToLowerInvariant() is ".png" or ".webp")
+                .OrderByDescending(f => f.LastWriteTimeUtc).ThenBy(f => f.Name)
+                .Select(f => f.FullName).ToArray();
+
+        internal static bool IsIconFile(string path)
+        {
+            if (!path.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) ||
+                !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\") || path.StartsWith("//")) return false;
+            using var stream = File.OpenRead(path);
+            if (stream.Length < 22 || stream.Length > 8388608) return false;
+            using var reader = new BinaryReader(stream);
+            if (reader.ReadUInt16() != 0 || reader.ReadUInt16() != 1) return false;
+            int count = reader.ReadUInt16();
+            return count > 0 && stream.Length >= 6 + 16 * count;
+        }
+
         internal static IconCrop Fit => new(1, 0, 0);
         internal static IconCrop Fill(int width, int height) =>
             new((double)Math.Max(width, height) / Math.Min(width, height), 0, 0);

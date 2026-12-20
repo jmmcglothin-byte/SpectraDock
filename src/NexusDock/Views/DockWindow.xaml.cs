@@ -853,6 +853,7 @@ namespace NexusDock.Views
             if (S.ActiveList != Settings.TopListId)
                 Item("", app.Entry.MiniDock == null ? "Create mini dock…" : "Edit mini dock…",
                     () => EditMiniDock(app.Entry));
+            Item("", "Change icon…", () => ChangeIcon(app.Name, app.Path, app.Entry.MiniDock));
             Item("", "Open", () =>
             {
                 if (!(app.IsRunning && AppCatalog.FocusExisting(app.ExePath)) && LaunchEntry(app.Entry)) CountLaunch(app.Path);
@@ -875,7 +876,6 @@ namespace NexusDock.Views
             }
             if (!Targets.IsSpecial(app.Path))
                 Item("", "Open file location", () => AppCatalog.OpenFileLocation(app.Path));
-            Item("", "Icon options…", () => ShowIconOptions(target, app.Path));
             Item("", "Remove from dock", () => RemoveFromCurrent(app));
 
             var uninstall = UninstallService.Find(app.Path);
@@ -1722,8 +1722,8 @@ namespace NexusDock.Views
                 stack.Children.Add(b);
             }
             Item("\uE768", "Open", () => RunningAppsService.Open(app));
-            if (!string.IsNullOrEmpty(app.ExePath) && parent == null)
-                Item("", "Icon options…", () => ShowIconOptions(target, app.ExePath));
+            if (!string.IsNullOrEmpty(app.ExePath))
+                Item("", "Change icon…", () => ChangeIcon(app.Name, app.ExePath));
             AppEntry RunningEntry() => new AppEntry { Path = RunningAppsService.PinPath(app), Name = app.Name };
             Item("\uE718", "Pin to the dock…", () => AddToDock(new[] { RunningEntry() }));
             Item("\uE838", "Open file location", () => AppCatalog.OpenFileLocation(app.ExePath));
@@ -1748,7 +1748,7 @@ namespace NexusDock.Views
             {
                 var app = a;
                 var row = new StackPanel { Orientation = Orientation.Horizontal };
-                row.Children.Add(new Image { Source = AppCatalog.GetIcon(app.ExePath), Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0) });
+                row.Children.Add(MenuIcon(app.ExePath, AppCatalog.GetIcon(app.ExePath), 20));
                 row.Children.Add(new TextBlock { Text = app.Name + (app.HasWindow ? "" : "  (background)"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 });
                 var b = new Button { Content = row, Style = (Style)FindResource("GlassButton"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 5, 8, 5) };
                 b.Click += (s, a2) => { popup.IsOpen = false; RunningAppsService.Open(app); };
@@ -1925,7 +1925,7 @@ namespace NexusDock.Views
                 {
                     var a = app;
                     var row = new StackPanel { Orientation = Orientation.Horizontal };
-                    row.Children.Add(new Image { Source = a.Icon, Width = 22, Height = 22, Margin = new Thickness(0, 0, 10, 0) });
+                    row.Children.Add(MenuIcon(a.IsStoreApp ? Targets.StorePath(a.StoreAppId) : a.Path, a.Icon, 22));
                     row.Children.Add(new TextBlock { Text = a.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 270 });
                     var b = new Button { Content = row, Style = (Style)FindResource("GlassButton"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(8, 5, 8, 5) };
                     b.Click += (s2, a2) => { popup.IsOpen = false; AllAppsService.Launch(a); CountLaunch(a.IsStoreApp ? Targets.StorePath(a.StoreAppId) : a.Path); };
@@ -1970,6 +1970,7 @@ namespace NexusDock.Views
                 stack.Children.Add(b);
             }
             string dockPath = app.IsStoreApp ? Targets.StorePath(app.StoreAppId) : app.Path;
+            Item("", "Change icon…", () => ChangeIcon(app.Name, dockPath));
             Item("\uE768", "Open", () => { AllAppsService.Launch(app); CountLaunch(dockPath); });
             stack.Children.Add(new TextBlock { Text = "Add to list", Opacity = 0.65, FontSize = 12, Margin = new Thickness(8, 6, 8, 2) });
             if (S.Lists.Count == 0)

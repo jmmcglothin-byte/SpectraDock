@@ -230,12 +230,12 @@ namespace NexusDock.Views
                 }
                 else
                 {
-                    button.ToolTip += " · Right-click for icon options";
+                    button.ToolTip += " · Right-click to change icon";
                     button.PreviewMouseRightButtonUp += (_, e) =>
                     {
                         e.Handled = true;
                         popup.IsOpen = false;
-                        ShowIconOptions(anchor, app.Path);
+                        ShowTileMenu(anchor, app);
                     };
                 }
                 button.Click += async (_, _) =>

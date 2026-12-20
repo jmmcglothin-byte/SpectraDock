@@ -119,7 +119,7 @@ namespace NexusDock.Views
             Item("\uE8A7", "Open as an app", () => OpenBookmark(entry, true));
             Item("\uE774", "Open in default browser", () => OpenBookmark(entry, false));
             Item("\uE713", "Always open with…", () => EditBookmark(entry));
-            Item("", "Icon options…", () => ShowIconOptions(anchor, entry.Path));
+            Item("", "Change icon…", () => ChangeIcon(EntryName(entry), entry.Path));
             menu.Child = PopupChrome(panel);
             menu.IsOpen = true;
         }

@@ -26,9 +26,9 @@ namespace NexusDock.Views
             var body = new StackPanel();
             panel.Children.Add(body);
             body.Children.Add(new TextBlock { Text = "Launcher icon", Foreground = Mint, FontWeight = FontWeights.SemiBold });
-            body.Children.Add(Reason("WebP and PNG preferred. GIF also supported. Cropped copies are saved in Custom Icons."));
+            body.Children.Add(Reason("Choose a saved image, an icon file or a custom crop for this launcher."));
             var buttons = new WrapPanel();
-            var pick = Ui.Button("Choose and crop…");
+            var pick = Ui.Button("Change icon…");
             var reset = Ui.Button("Use app icon");
             buttons.Children.Add(pick);
             buttons.Children.Add(reset);
@@ -68,22 +68,8 @@ namespace NexusDock.Views
 
             pick.Click += async (_, _) =>
             {
-                var picker = new Microsoft.Win32.OpenFileDialog
-                {
-                    Title = "Choose a launcher icon for " + mini.Name,
-                    Filter = "Launcher icons|*.webp;*.png;*.gif|Preferred — WebP and PNG|*.webp;*.png|GIF images|*.gif"
-                };
-                if (picker.ShowDialog(this) != true) return;
-                try
-                {
-                    var saved = await IconCropWindow.PickAsync(this, picker.FileName, true);
-                    if (saved != null && _localDock == mini) await Show(saved, true);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error("Mini dock icon import", ex);
-                    status.Text = "Couldn’t open that image. Choose a local WebP, PNG or GIF up to 8 MB and 240 frames.";
-                }
+                var picker = new ChangeIconWindow(mini.Name, true) { Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                if (picker.ShowDialog() == true && _localDock == mini) await Show(picker.Selection ?? "", true);
             };
             reset.Click += async (_, _) => await Show("", true);
             _ = LoadFallback();

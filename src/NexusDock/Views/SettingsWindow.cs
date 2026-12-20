@@ -459,7 +459,7 @@ namespace NexusDock.Views
                 SliderRow("Enhancement strength", 0, 100, Math.Clamp(S.IconStrength, 0, 100), v => $"{v:0}%",
                     v => { S.IconStrength = (int)v; _dock.RefreshArtwork(); });
             });
-            Hint("Strength sharpens enlarged bitmap icons. Right-click a pinned app or popout tile for icon options.");
+            Hint("Strength sharpens enlarged bitmap icons. Right-click an app and choose Change icon to customize it.");
             Actions(("Clear enhanced icon cache", () => _dock.ClearArtwork()));
             SubSection("Lighting & colors");
             SignalRgbSection();
