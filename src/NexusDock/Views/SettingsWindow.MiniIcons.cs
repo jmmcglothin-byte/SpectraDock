@@ -26,9 +26,9 @@ namespace NexusDock.Views
             var body = new StackPanel();
             panel.Children.Add(body);
             body.Children.Add(new TextBlock { Text = "Launcher icon", Foreground = Mint, FontWeight = FontWeights.SemiBold });
-            body.Children.Add(Reason("Only this mini dock’s icon changes. Keep the selected file in place."));
+            body.Children.Add(Reason("WebP and PNG preferred. GIF also supported. Cropped copies are saved in Custom Icons."));
             var buttons = new WrapPanel();
-            var pick = Ui.Button("Choose WebP, PNG or GIF…");
+            var pick = Ui.Button("Choose and crop…");
             var reset = Ui.Button("Use app icon");
             buttons.Children.Add(pick);
             buttons.Children.Add(reset);
@@ -71,9 +71,19 @@ namespace NexusDock.Views
                 var picker = new Microsoft.Win32.OpenFileDialog
                 {
                     Title = "Choose a launcher icon for " + mini.Name,
-                    Filter = "Launcher icons|*.webp;*.png;*.gif|WebP images|*.webp|PNG images|*.png|GIF images|*.gif"
+                    Filter = "Launcher icons|*.webp;*.png;*.gif|Preferred — WebP and PNG|*.webp;*.png|GIF images|*.gif"
                 };
-                if (picker.ShowDialog(this) == true) await Show(picker.FileName, true);
+                if (picker.ShowDialog(this) != true) return;
+                try
+                {
+                    var saved = await IconCropWindow.PickAsync(this, picker.FileName, true);
+                    if (saved != null && _localDock == mini) await Show(saved, true);
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Mini dock icon import", ex);
+                    status.Text = "Couldn’t open that image. Choose a local WebP, PNG or GIF up to 8 MB and 240 frames.";
+                }
             };
             reset.Click += async (_, _) => await Show("", true);
             _ = LoadFallback();

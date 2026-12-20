@@ -328,6 +328,30 @@ Console.WriteLine("Independent mini dock icon settings and backward-compatible d
     Check(loopWebp.Pixels[0][2] == 255 && loopWebp.Pixels[1][0] == 255 && loopWebp.Pixels[1][2] == 0);
     var stillWebp = DecodeWebp(animatedWebp, false);
     Check(stillWebp.Pixels.Length == 1 && stillWebp.Pixels[0].SequenceEqual(loopWebp.Pixels[0]));
+    Check(IconCrop.Fit.Placement(400, 200) == (0d, .25d, 1d, .5d));
+    Check(IconCrop.Fill(200, 400).Placement(200, 400) == (0d, -.5d, 1d, 2d));
+    Check(new IconCrop(2, -2, 3).Placement(400, 200) == (-1d, 0d, 2d, 1d));
+    string cropDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+    try
+    {
+        Directory.CreateDirectory(cropDir);
+        string inputPath = Path.Combine(cropDir, "input.webp");
+        File.WriteAllBytes(inputPath, Convert.FromBase64String(animatedWebp));
+        var savedAnimation = IconCrop.Fit.Save(File.ReadAllBytes(inputPath), cropDir, true);
+        Check(File.ReadAllBytes(inputPath).SequenceEqual(Convert.FromBase64String(animatedWebp)));
+        File.Delete(inputPath);
+        using var animatedInput = File.OpenRead(savedAnimation);
+        var cropped = WebpIcon.Decode(animatedInput, true);
+        Check(cropped.Pixels.Length == 2 && cropped.Delays.SequenceEqual(loopWebp.Delays));
+        Check(cropped.Pixels[0][2]==255 && cropped.Pixels[1][0]==255 && cropped.Pixels[1][2]==0);
+        var pngFile = IconCrop.Fit.Save(Convert.FromBase64String(transparentWebp), cropDir, true);
+        Check(pngFile.EndsWith(".png") && pngFile != savedAnimation);
+        using var pngInput = File.OpenRead(pngFile);
+        Check(WebpIcon.Import(pngInput, false, null).Pixels[0][3] == 128);
+        var staticCrop = IconCrop.Fit.Save(Convert.FromBase64String(animatedWebp), cropDir, false);
+        Check(staticCrop.EndsWith(".png"));
+    }
+    finally { if (Directory.Exists(cropDir)) Directory.Delete(cropDir, true); }
     try { DecodeWebp("AAAA", true); Check(false); } catch (InvalidDataException) { }
 }
 Console.WriteLine("WebP transparency, animation, timing, static mode and invalid input passed.");

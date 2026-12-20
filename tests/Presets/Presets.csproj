@@ -13,6 +13,7 @@
     <Compile Include="../../src/NexusDock/Services/PredecessorIcon.cs" />
     <Compile Include="../../src/NexusDock/Services/IconQuality.cs" />
     <Compile Include="../../src/NexusDock/Services/WebpIcon.cs" />
+    <Compile Include="../../src/NexusDock/Services/IconCrop.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="3.119.4" />

@@ -56,13 +56,18 @@ namespace NexusDock.Views
         {
             var picker=new Microsoft.Win32.OpenFileDialog
             {
-                Title="Choose local artwork • keep this file in place",
-                Filter="Icons and images|*.ico;*.png;*.webp;*.jpg;*.jpeg;*.svg|WebP (still frame)|*.webp|Simple SVG paths|*.svg"
+                Title="Choose artwork • WebP and PNG preferred",
+                Filter="Icons and images|*.ico;*.png;*.webp;*.jpg;*.jpeg;*.svg|Preferred — WebP and PNG|*.webp;*.png|Simple SVG paths|*.svg"
             };
             if (picker.ShowDialog(this)!=true) return;
             var file=picker.FileName;
             try
             {
+                if (System.IO.Path.GetExtension(file).ToLowerInvariant() is ".png" or ".webp" or ".jpg" or ".jpeg")
+                {
+                    file = await IconCropWindow.PickAsync(this, file, false);
+                    if (file == null) return;
+                }
                 await Task.Run(()=>AppCatalog.ReadArtwork(file));
                 S.IconChoices[path]=file;
                 RefreshArtwork();

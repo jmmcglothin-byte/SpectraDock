@@ -659,6 +659,11 @@ namespace NexusDock.Views
                 _dock.RebuildApps();
             }, "Play animated WebP and GIF icons when the dock is visible. Turn off to show only the first frame."),
                 !SystemParameters.ClientAreaAnimation, "Enable animation effects in Windows accessibility settings.");
+            Actions(("Open Custom Icons folder", () =>
+            {
+                var dir = System.IO.Directory.CreateDirectory(IconCropWindow.Folder);
+                Process.Start(new ProcessStartInfo(dir.FullName) { UseShellExecute = true });
+            }));
             SubSection("Your mini docks");
             Hint("Choose a mini dock to change its launcher icon, apps, appearance or launch behavior.");
             foreach (var parent in S.Lists)
