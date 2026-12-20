@@ -28,7 +28,7 @@ namespace NexusDock.Views
             body.Children.Add(new TextBlock { Text = "Launcher icon", Foreground = Mint, FontWeight = FontWeights.SemiBold });
             body.Children.Add(Reason("Only this mini dock’s icon changes. Keep the selected file in place."));
             var buttons = new WrapPanel();
-            var pick = Ui.Button("Choose PNG or GIF…");
+            var pick = Ui.Button("Choose WebP, PNG or GIF…");
             var reset = Ui.Button("Use app icon");
             buttons.Children.Add(pick);
             buttons.Children.Add(reset);
@@ -54,7 +54,7 @@ namespace NexusDock.Views
                 bool custom = !string.IsNullOrWhiteSpace(mini.LauncherIconPath);
                 status.ToolTip = custom ? mini.LauncherIconPath : null;
                 status.Text = !loaded
-                    ? commit ? "Couldn’t use that file. Choose a smaller local PNG or GIF (up to 8 MB and 240 frames)."
+                    ? commit ? "Couldn’t use that file. Choose a smaller local WebP, PNG or GIF (up to 8 MB and 240 frames)."
                              : "Icon unavailable. Using the app icon until you choose another file."
                     : custom ? System.IO.Path.GetFileName(file) : "Using the app or bookmark icon";
                 pick.IsEnabled = true;
@@ -71,7 +71,7 @@ namespace NexusDock.Views
                 var picker = new Microsoft.Win32.OpenFileDialog
                 {
                     Title = "Choose a launcher icon for " + mini.Name,
-                    Filter = "PNG and GIF images|*.png;*.gif|PNG images|*.png|GIF images|*.gif"
+                    Filter = "Launcher icons|*.webp;*.png;*.gif|WebP images|*.webp|PNG images|*.png|GIF images|*.gif"
                 };
                 if (picker.ShowDialog(this) == true) await Show(picker.FileName, true);
             };

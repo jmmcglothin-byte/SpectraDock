@@ -111,8 +111,8 @@ namespace NexusDock.Controls
             var info = new FileInfo(file);
             if (!info.Exists || info.Length > 8 * 1024 * 1024) throw new InvalidDataException();
             string ext = info.Extension.ToLowerInvariant();
-            if (ext is not (".png" or ".gif")) throw new InvalidDataException();
-            play &= ext == ".gif";
+            if (ext is not (".png" or ".gif" or ".webp")) throw new InvalidDataException();
+            play &= ext != ".png";
             long stamp = info.LastWriteTimeUtc.Ticks;
             lock (Cache)
             {
@@ -129,6 +129,15 @@ namespace NexusDock.Controls
                 {
                     var png = (BitmapSource)AppCatalog.ReadArtwork(file);
                     data = new Frames(new[] { png }, Array.Empty<int>());
+                }
+                else if (ext == ".webp")
+                {
+                    using var input = File.OpenRead(file);
+                    var webp = WebpIcon.Decode(input, play);
+                    var frames = new BitmapSource[webp.Pixels.Length];
+                    for (int i = 0; i < frames.Length; i++)
+                        frames[i] = AppCatalog.WebpFrame(webp, i);
+                    data = new Frames(frames, webp.Delays);
                 }
                 else data = DecodeGif(file, play);
                 Cache.AddFirst((file, stamp, play, data));

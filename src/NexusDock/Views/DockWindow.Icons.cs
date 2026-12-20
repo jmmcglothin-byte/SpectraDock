@@ -57,7 +57,7 @@ namespace NexusDock.Views
             var picker=new Microsoft.Win32.OpenFileDialog
             {
                 Title="Choose local artwork • keep this file in place",
-                Filter="Icons and images|*.ico;*.png;*.jpg;*.jpeg;*.svg|Simple SVG paths|*.svg"
+                Filter="Icons and images|*.ico;*.png;*.webp;*.jpg;*.jpeg;*.svg|WebP (still frame)|*.webp|Simple SVG paths|*.svg"
             };
             if (picker.ShowDialog(this)!=true) return;
             var file=picker.FileName;
@@ -70,7 +70,7 @@ namespace NexusDock.Views
             catch (Exception ex)
             {
                 Log.Error("Select artwork",ex);
-                Notify("Choose a local PNG, JPG, ICO or simple filled-path SVG with a viewBox, up to 8 MB.",true);
+                Notify("Choose a local WebP, PNG, JPG, ICO or simple filled-path SVG with a viewBox, up to 8 MB.",true);
             }
         }
     }

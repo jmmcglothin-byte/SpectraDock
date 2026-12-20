@@ -198,12 +198,21 @@ namespace NexusDock.Services
             return best;
         }
 
+        internal static BitmapSource WebpFrame(WebpIcon.Artwork image, int index)
+        {
+            var frame = BitmapSource.Create(image.Width, image.Height, 96, 96, PixelFormats.Pbgra32,
+                null, image.Pixels[index], image.Width * 4);
+            frame.Freeze();
+            return frame;
+        }
+
         internal static ImageSource ReadArtwork(string file)
         {
             if (!Path.IsPathFullyQualified(file) || file.StartsWith(@"\\") || file.StartsWith("//") ||
                 new FileInfo(file).Length>8388608) throw new InvalidDataException();
             using var stream=File.OpenRead(file);
             string ext=Path.GetExtension(file).ToLowerInvariant();
+            if (ext==".webp") return WebpFrame(WebpIcon.Decode(stream, false), 0);
             if (ext==".svg") return ReadPaths(stream);
             if (ext is not (".ico" or ".png" or ".jpg" or ".jpeg")) throw new InvalidDataException();
             var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.OnDemand);

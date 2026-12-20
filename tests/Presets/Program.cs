@@ -310,3 +310,24 @@ Console.WriteLine("Independent app and bookmark mini docks, list copying and per
     Check(System.Text.Json.JsonSerializer.Deserialize<AppList>("{}").LauncherIconPath=="");
 }
 Console.WriteLine("Independent mini dock icon settings and backward-compatible defaults passed.");
+
+// Lossless 2x2 WebP fixtures, a half-transparent red square and a red/blue loop.
+{
+    const string transparentWebp = "UklGRhwAAABXRUJQVlA4TA8AAAAvAUAAEAcQ/Y8CBiKi/wEA";
+    const string animatedWebp = "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAQAAAQAAQU5JTQYAAAD/////AABBTk1GKAAAAAAAAAAAAAEAAAEAACgAAAJWUDhMDwAAAC8BQAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAEAAAEAAHgAAABWUDhMDwAAAC8BQAAABxDR//4HIqL/AQA=";
+    WebpIcon.Artwork DecodeWebp(string payload, bool play)
+    {
+        using var stream = new MemoryStream(Convert.FromBase64String(payload));
+        return WebpIcon.Decode(stream, play);
+    }
+    var alphaWebp = DecodeWebp(transparentWebp, true);
+    Check(alphaWebp.Width == 2 && alphaWebp.Height == 2 && alphaWebp.Pixels.Length == 1);
+    Check(alphaWebp.Pixels[0].Take(4).SequenceEqual(new byte[] { 0, 0, 128, 128 }));
+    var loopWebp = DecodeWebp(animatedWebp, true);
+    Check(loopWebp.Pixels.Length == 2 && loopWebp.Delays.SequenceEqual(new[] { 67, 120 }));
+    Check(loopWebp.Pixels[0][2] == 255 && loopWebp.Pixels[1][0] == 255 && loopWebp.Pixels[1][2] == 0);
+    var stillWebp = DecodeWebp(animatedWebp, false);
+    Check(stillWebp.Pixels.Length == 1 && stillWebp.Pixels[0].SequenceEqual(loopWebp.Pixels[0]));
+    try { DecodeWebp("AAAA", true); Check(false); } catch (InvalidDataException) { }
+}
+Console.WriteLine("WebP transparency, animation, timing, static mode and invalid input passed.");

@@ -652,12 +652,12 @@ namespace NexusDock.Views
             SubSection("Global settings");
             Locked(PopoutScaleRow(), !VisibleModule(ModuleIds.Apps), "Show Apps in Modules to open mini docks.");
             Hint("This scale applies to mini docks using global sizing. Change it for one mini dock with its gear.");
-            Locked(Toggle("Animate GIF launcher icons", S.AnimateMiniDockGifs, value =>
+            Locked(Toggle("Animate launcher icons", S.AnimateMiniDockGifs, value =>
             {
                 S.AnimateMiniDockGifs = value;
                 _dock.SaveSettings();
                 _dock.RebuildApps();
-            }, "Turn off to show only the first frame. Playback pauses when the dock is hidden."),
+            }, "Play animated WebP and GIF icons when the dock is visible. Turn off to show only the first frame."),
                 !SystemParameters.ClientAreaAnimation, "Enable animation effects in Windows accessibility settings.");
             SubSection("Your mini docks");
             Hint("Choose a mini dock to change its launcher icon, apps, appearance or launch behavior.");
