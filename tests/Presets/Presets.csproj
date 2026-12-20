@@ -10,5 +10,6 @@
     <Compile Include="../../src/NexusDock/Services/Bookmarks.cs" />
     <Compile Include="../../src/NexusDock/Services/IconPixels.cs" />
     <Compile Include="../../src/NexusDock/Views/DockWindow.Scenes.cs" />
+    <Compile Include="../../src/NexusDock/Services/PredecessorIcon.cs" />
   </ItemGroup>
 </Project>

@@ -150,6 +150,14 @@ try
     Check(Bookmarks.Shortcut(shortcut) == site);
     File.WriteAllText(shortcut, "[InternetShortcut]\nURL=steam://rungameid/123");
     Check(Bookmarks.IsGameShortcut(shortcut) && Bookmarks.Shortcut(shortcut) == null);
+    Check(!PredecessorIcon.Matches(shortcut));
+    File.WriteAllText(shortcut, "[InternetShortcut]\r\nURL=steam://rungameid/961200");
+    Check(PredecessorIcon.Matches(shortcut));
+    Check(PredecessorIcon.Matches("steam://run/961200/"));
+    Check(!PredecessorIcon.Matches("steam://rungameid/9612000"));
+    Check(PredecessorIcon.Matches("PredecessorClient-Win64-Shipping.exe"));
+    Check(PredecessorIcon.Matches("PREDECESSOR.lnk"));
+    Check(!PredecessorIcon.Matches("PredecessorTools.exe"));
 }
 finally { File.Delete(shortcut); }
 var available = new Dictionary<string,string> { ["Edge"] = "msedge.exe", ["Chrome"] = "chrome.exe", ["Firefox"] = "firefox.exe" };
