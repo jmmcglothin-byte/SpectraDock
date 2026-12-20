@@ -449,7 +449,7 @@ namespace NexusDock.Services
                     {
                         if (!launched) { launched = true; LaunchHelper(); }
                         HelperConnected = false;
-                        HelperStatus = "Temperatures need the admin sensor helper (Settings > Startup)";
+                        HelperStatus = "Temperatures need the admin sensor helper (Settings → Gauges → Sensors)";
                         Publish(Fallback());
                         continue;
                     }

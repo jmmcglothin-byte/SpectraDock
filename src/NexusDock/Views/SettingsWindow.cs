@@ -29,6 +29,7 @@ namespace NexusDock.Views
             { "", "", "", "", "", "", "", "", "", "" };
 
         private readonly ScrollViewer _navScroll;
+        private readonly DockPanel _sidebar = new DockPanel();
         private readonly ColumnDefinition _navColumn;
         private AppList _localDock;
         internal bool IsMiniEditor => _localDock != null;
@@ -60,15 +61,35 @@ namespace NexusDock.Views
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Background = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0))
             };
+            var search = new StackPanel { Margin = new Thickness(12, 12, 10, 0) };
+            search.Children.Add(new TextBlock { Text = "Find a setting   ·   Ctrl+F", Foreground = Ui.Dim,
+                FontSize = 12, Margin = new Thickness(2, 0, 0, 4) });
+            System.Windows.Automation.AutomationProperties.SetName(_search, "Find a setting");
+            search.Children.Add(_search);
+            _search.TextChanged += (_, _) => { BuildNav(); _navScroll.ScrollToTop(); };
+            _search.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Escape) { _search.Clear(); e.Handled = true; }
+                if (e.Key == Key.Enter && _nav.Children.OfType<Button>().FirstOrDefault()?.Tag is string match)
+                { ShowPage(match); e.Handled = true; }
+            };
+            PreviewKeyDown += (_, e) =>
+            {
+                if (!IsMiniEditor && e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+                { _search.Focus(); _search.SelectAll(); e.Handled = true; }
+            };
+            DockPanel.SetDock(search, Dock.Top);
+            _sidebar.Children.Add(search);
+            _sidebar.Children.Add(_navScroll);
             var pageScroll = new ScrollViewer { Content = _root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             Grid.SetColumn(pageScroll, 1);
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition());
-            Grid.SetRowSpan(_navScroll, 2);
+            Grid.SetRowSpan(_sidebar, 2);
             Grid.SetRow(pageScroll, 1);
             Grid.SetColumn(_preview, 1);
             grid.Children.Add(_preview);
-            grid.Children.Add(_navScroll);
+            grid.Children.Add(_sidebar);
             grid.Children.Add(pageScroll);
             Content = grid;
             SourceInitialized += OnSourceInitialized;
@@ -118,24 +139,30 @@ namespace NexusDock.Views
 
         // =====================================================================
 
-        // Sidebar: "#" entries are headings.
-        private static readonly (string key, string title, string glyph)[] PageList =
+        // Only the twelve main destinations appear here. Studio and PC care
+        // remain addressable subpages for imports and existing dock shortcuts.
+        private static readonly (string key, string title, string glyph, string terms)[] PageList =
         {
-            ("#", "Dock", ""),
-            ("Layout", "Position & windows", "\uF0E2"),
-            ("Modules", "Modules", "\uECA5"),
-            ("Studio", "Themes & presets", "\uE771"),
-            ("Appearance", "Appearance", "\uE790"),
-            ("#", "Behavior", ""),
-            ("MiniDocks", "Mini docks", "\uE8FD"),
-            ("Apps", "Apps & lists", "\uE71D"),
-            ("Tools", "Tools & launch", "\uE90F"),
-            ("Gauges", "Gauges & alerts", "\uE9D9"),
-            ("Game", "Game mode", "\uE7FC"),
-            ("#", "System", ""),
-            ("PcCare", "PC care", "\uE90F"),
-            ("General", "General & backup", "\uE713")
+            ("#", "Dock", "", ""),
+            ("Welcome", "Quick setup", "\uE768", "first run guided wizard"),
+            ("Appearance", "Appearance", "\uE790", "themes presets import export wallpaper colors palette surface glass frosted opacity transparency border motion glow hover animation tint"),
+            ("Layout", "Layout", "\uF0E2", "position screen edge size scale orientation vertical horizontal monitors windows taskbar always on top alt+tab alt tab"),
+            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels media connections network downloads"),
+            ("#", "Launchers", "", ""),
+            ("Apps", "Apps & lists", "\uE71D", "pinned icon size contextual switching scheduled tabs labels bookmarks browser running background previews top used"),
+            ("MiniDocks", "Mini docks", "\uE8FD", "minidock popout global icon size scale scaling launch all primary companions names"),
+            ("Icons", "Icon studio", "\uE91B", "custom images folder crop gif png webp ico themes global assignments animated animation launcher playback quality enhancement tracing cache predecessor"),
+            ("#", "Lighting & gaming", "", ""),
+            ("SignalRGB", "SignalRGB", "\uE945", "signal rgb scenes effects lighting sync zones border body rings underglow default add-on"),
+            ("Gauges", "Gauges", "\uE9D9", "gauge sensors size temperature cpu gpu ram alerts limits helper pawnio"),
+            ("Game", "Gaming", "\uE7FC", "game mode fullscreen full-screen detection overlay alt+tab"),
+            ("#", "System", "", ""),
+            ("Tools", "Power tools", "\uE90F", "admin command prompt cmd powershell task manager shortcuts pc care cleanup repair startup apps audio"),
+            ("General", "General", "\uE713", "startup windows updates backup restore diagnostics troubleshooting logs keyboard shortcuts hotkeys")
         };
+        private readonly TextBox _search = DarkTextBox("", double.NaN);
+        private string NavKey => _page switch { "Studio" => "Appearance", "PcCare" => "Tools", _ => _page };
+
         private string _page = "Layout";
 
         /// <summary>Jumps to a page (by its key in the sidebar list).</summary>
@@ -146,7 +173,7 @@ namespace NexusDock.Views
                 _localDock = null;
                 _navColumn.MinWidth = 200;
                 _navColumn.Width = GridLength.Auto;
-                _navScroll.Visibility = Visibility.Visible;
+                _sidebar.Visibility = Visibility.Visible;
                 Title = "SpectraDock settings · " + Log.BuildLabel;
             }
             key = key switch
@@ -156,7 +183,8 @@ namespace NexusDock.Views
                 "Connections" or "Downloads" or "Media" => "Modules",
                 _ => key
             };
-            if (key != "Welcome" && !PageList.Any(p => p.key == key)) return;
+            if (key != "Studio" && key != "PcCare" && !PageList.Any(p => p.key == key && key != "#")) return;
+            if (_search.Text.Length > 0) _search.Clear();
             if (_editingGroup != groupId) _iconExpanded = false;
             _editingGroup = groupId;
             _page = key;
@@ -171,8 +199,8 @@ namespace NexusDock.Views
         private bool IsKeyboardFocusWithinEditor() => Keyboard.FocusedElement is TextBox;
         private string RuleState() => _page switch
         {
-            "Appearance" or "Gauges" => $"{S.SignalRgbEnabled && _dock.SignalRgbStreaming}/{S.GaugesOnMainDock()}/{S.HiddenModules.Count}/{string.Join(",", S.HiddenModules)}",
-            "Modules" or "Layout" or "Apps" or "MiniDocks" or "LocalMini" or "Tools" => string.Join("|", S.Panels.Select(p => p.Id + string.Join(",", p.Modules))) + SystemParameters.ClientAreaAnimation,
+            "Appearance" or "SignalRGB" or "Gauges" => $"{S.SignalRgbEnabled && _dock.SignalRgbStreaming}/{S.GaugesOnMainDock()}/{SystemParameters.ClientAreaAnimation}/{S.HiddenModules.Count}/{string.Join(",", S.HiddenModules)}",
+            "Icons" or "Modules" or "Layout" or "Apps" or "MiniDocks" or "LocalMini" or "Tools" => string.Join("|", S.Panels.Select(p => p.Id + string.Join(",", p.Modules))) + SystemParameters.ClientAreaAnimation,
             _ => ""
         };
 
@@ -208,6 +236,8 @@ namespace NexusDock.Views
                 case "Welcome": Welcome(); break;
                 case "Layout": PageLayout(); break;
                 case "Appearance": PageAppearance(); break;
+                case "Icons": PageIcons(); break;
+                case "SignalRGB": PageSignalRgb(); break;
                 case "Gauges": PageGauges(); break;
                 case "MiniDocks": PageMiniDocks(); break;
                 case "Apps": PageApps(); break;
@@ -223,8 +253,11 @@ namespace NexusDock.Views
         {
             if (_nav == null) return;
             _nav.Children.Clear();
-            foreach (var (key, title, glyph) in PageList)
+            var words = _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var (key, title, glyph, terms) in PageList)
             {
+                if (words.Length > 0 && (key == "#" || !words.All(word =>
+                    (title + " " + terms).Contains(word, StringComparison.OrdinalIgnoreCase)))) continue;
                 if (key == "#")
                 {
                     _nav.Children.Add(new TextBlock
@@ -243,25 +276,29 @@ namespace NexusDock.Views
                 row.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 240 });
                 var b = Ui.Button("");
                 b.Content = row;
+                b.Tag = k;
+                System.Windows.Automation.AutomationProperties.SetName(b, title);
                 b.HorizontalAlignment = HorizontalAlignment.Stretch;
                 b.HorizontalContentAlignment = HorizontalAlignment.Left;
                 b.Margin = new Thickness(0, 1, 0, 1);
                 b.Padding = new Thickness(10, 6, 10, 6);
-                if (k == _page)
+                if (k == NavKey)
                 {
                     b.FontWeight = FontWeights.SemiBold;
                     b.Background = new SolidColorBrush(Color.FromArgb(25, 46, 230, 201));
                 }
-                b.BorderBrush = k == _page ? new SolidColorBrush(Color.FromArgb(110, 46, 230, 201)) : Brushes.Transparent;
-                b.Foreground = k == _page ? new SolidColorBrush(Color.FromRgb(124, 250, 226)) : Ui.Text;
+                b.BorderBrush = k == NavKey ? new SolidColorBrush(Color.FromArgb(110, 46, 230, 201)) : Brushes.Transparent;
+                b.Foreground = k == NavKey ? new SolidColorBrush(Color.FromRgb(124, 250, 226)) : Ui.Text;
                 b.Click += (_, _) => ShowPage(k);
                 _nav.Children.Add(b);
+                if (k == NavKey && words.Length == 0) b.Loaded += (_, _) => b.BringIntoView();
             }
-            var setup = Ui.Button("Quick setup…");
-            setup.HorizontalAlignment = HorizontalAlignment.Stretch;
-            setup.Margin = new Thickness(0, 18, 0, 0);
-            setup.Click += (_, _) => ShowPage("Welcome");
-            _nav.Children.Add(setup);
+            if (words.Length > 0)
+            {
+                if (_nav.Children.Count == 0) _nav.Children.Add(new TextBlock
+                { Text = "No matching pages.\nTry a shorter keyword.", Foreground = Ui.Dim, Margin = new Thickness(8) });
+                return;
+            }
             // Support the developer.
             var coffee = Ui.Button("");
             var cRow = new StackPanel { Orientation = Orientation.Horizontal };
@@ -395,7 +432,7 @@ namespace NexusDock.Views
 
         private void PageLayout()
         {
-            Section("Position & windows");
+            Section("Layout");
             int floating = S.Panels.Count(p => !p.IsMain);
             int main = S.Panels.First(p => p.IsMain).Modules.Count;
             Hint($"{main} modules on the main dock   ·   {floating} floating panels   ·   {S.HiddenModules.Count} hidden");
@@ -439,14 +476,76 @@ namespace NexusDock.Views
         {
             SubSection("Window behavior");
             Toggle("Always on top", S.DockOnTop, v => { S.DockOnTop = v; Changed(); Rebuild(); },
-                S.DockOnTop ? "Full-screen detection in Game mode can hide the dock." : "Other windows can cover the dock.");
+                S.DockOnTop ? "Full-screen detection in Gaming can hide the dock." : "Other windows can cover the dock.");
             Locked(Toggle("Show dock during Alt+Tab", S.ShowOnAltTab, v => { S.ShowOnAltTab = v; Changed(); }),
-                S.DockOnTop && !S.GameModeEnabled, "Always on top is on and Game mode detection is off. The dock already stays in front.");
+                S.DockOnTop && !S.GameModeEnabled, "Always on top is enabled and full-screen detection is off. The dock already stays in front.");
         }
 
         private void PageAppearance()
         {
             Section("Appearance");
+            Actions(("Themes & presets…", () => ShowPage("Studio")), ("SignalRGB…", () => ShowPage("SignalRGB")));
+            SubSection("Surface");
+            string style = BodySync ? "Frosted" : S.DockStyle;
+            Locked(Pills("Dock style", new[] { "Glass", "Frosted", "Flat" }, style,
+                v => { S.DockStyle = v; Changed(); Rebuild(); }), BodySync,
+                "SignalRGB controls the body and requires Frosted. In SignalRGB, select Outside border or Neither to choose another style.");
+            if (style == "Frosted")
+            {
+                SliderRow("Color strength", 10, 90, Math.Round(S.FrostStrength * 100), v => $"{v:0}%", v => { S.FrostStrength = v / 100; _dock.SaveSettings(); });
+                SliderRow("Softness", 0, 8, S.FrostSoftness, v => $"{v:0}", v => { S.FrostSoftness = (int)Math.Round(v); _dock.SaveSettings(); });
+            }
+            else if (Flat)
+                SliderRow("Panel opacity", 10, 90, Math.Round(S.FlatOpacity * 100), v => $"{v:0}%", v => { S.FlatOpacity = v / 100; Changed(); });
+            else SliderRow("Glass tint", 5, 85, S.Tint * 100, v => $"{v:0}%", v => { S.Tint = v / 100; Changed(); });
+
+            SubSection("Palette");
+            Toggle("Use wallpaper colors", S.UseWallpaperColors, v => { S.UseWallpaperColors = v; Changed(); Rebuild(); });
+            Group(S.UseWallpaperColors, "Turn off Use wallpaper colors to choose the palette.", () =>
+            {
+                ColorRow("Primary", () => S.PrimaryColor, v => { S.PrimaryColor = v; Changed(); });
+                ColorRow("Accent (secondary)", () => S.AccentColor, v => { S.AccentColor = v; Changed(); });
+            });
+            SubSection("Border and motion");
+            bool localBody = style == "Frosted" && !(BodySync && _dock.SignalRgbStreaming);
+            bool synced = EdgeSync && _dock.SignalRgbStreaming;
+            Group(Flat, "Flat style has no border or motion. Choose Glass or Frosted.", () =>
+            {
+                Locked(Pills(synced && localBody ? "Fallback border effect" : "Border effect", new[] { "Off", "Solid", "Comet", "Flow", "Rainbow" }, S.NeonMode,
+                    v => { S.NeonMode = v; Changed(); Rebuild(); }), synced && !localBody,
+                    "SignalRGB controls the border. Set SignalRGB zones to Whole body or Neither.");
+                Locked(SliderRow("Glow strength", 0, 100, Math.Round(S.NeonGlow * 100), v => $"{v:0}%", v => { S.NeonGlow = v / 100; Changed(); }),
+                    !Flat && !BorderOn, "Select a border effect to enable glow.");
+                bool moving = localBody || (!synced && S.NeonMode is "Comet" or "Flow" or "Rainbow");
+                Locked(SliderRow("Animation speed", 1, 10, Math.Round(S.NeonSpeed / .3), v => $"{v:0}", v => { S.NeonSpeed = v * .3; Changed(); }),
+                    !Flat && !moving, synced ? "SignalRGB controls animation speed." : "Border effect is " + S.NeonMode + ". Choose a moving effect.");
+            });
+            if (localBody) Hint(synced
+                ? "SignalRGB lights the border until it disconnects. Rainbow also changes the frosted body now. Other choices use the palette."
+                : "Animation speed also controls frosted glass. Rainbow changes its colors.");
+            if (EdgeSync && !synced) Hint("SignalRGB is waiting for a scene. Local effects apply until it connects.");
+            SubSection("Icon motion");
+            bool apps = VisibleModule(ModuleIds.Apps), running = VisibleModule(ModuleIds.Running);
+            Locked(Toggle("Animate icons on hover", S.AnimateIcons, v => { S.AnimateIcons = v; _dock.SaveSettings(); }),
+                (!apps && !running) || !SystemParameters.ClientAreaAnimation,
+                !SystemParameters.ClientAreaAnimation ? "Enable Animation effects in Windows accessibility settings." : "Show Apps or Running apps in Modules.");
+        }
+
+        private void PageIcons()
+        {
+            Section("Icon studio");
+            Hint("Right-click an app or bookmark and choose Change icon. Choose Custom to crop a PNG or WebP, or Icon to browse .ico themes.");
+            Actions(("Saved images", () => Process.Start(new ProcessStartInfo(
+                System.IO.Directory.CreateDirectory(IconCropWindow.Folder).FullName) { UseShellExecute = true })),
+                ("Theme icons", () => Process.Start(new ProcessStartInfo(
+                    IconCrop.ThemeFolder(Log.Folder)) { UseShellExecute = true })));
+            SubSection("Animated images");
+            Locked(Toggle("Animate launcher icons", S.AnimateMiniDockGifs, value =>
+            {
+                S.AnimateMiniDockGifs = value;
+                _dock.RefreshArtwork();
+            }, "Play animated WebP and GIF icons when the dock is visible. Turn off to show only the first frame."),
+                !SystemParameters.ClientAreaAnimation, "Enable animation effects in Windows accessibility settings.");
             SubSection("Global app icons");
             Hint("Right-click an app and choose Change icon → Set as global to use one image across SpectraDock.");
             foreach (var pair in S.GlobalIcons.ToArray())
@@ -482,47 +581,12 @@ namespace NexusDock.Views
             });
             Hint("Strength sharpens enlarged bitmap icons. Right-click an app and choose Change icon to customize it.");
             Actions(("Clear enhanced icon cache", () => _dock.ClearArtwork()));
-            SubSection("Lighting & colors");
-            SignalRgbSection();
-            SubSection("Surface");
-            string style = BodySync ? "Frosted" : S.DockStyle;
-            Locked(Pills("Dock style", new[] { "Glass", "Frosted", "Flat" }, style,
-                v => { S.DockStyle = v; Changed(); Rebuild(); }), BodySync,
-                "SignalRGB controls the body and requires Frosted. Select Outside border or Neither to choose another style.");
-            if (style == "Frosted")
-            {
-                SliderRow("Color strength", 10, 90, Math.Round(S.FrostStrength * 100), v => $"{v:0}%", v => { S.FrostStrength = v / 100; _dock.SaveSettings(); });
-                SliderRow("Softness", 0, 8, S.FrostSoftness, v => $"{v:0}", v => { S.FrostSoftness = (int)Math.Round(v); _dock.SaveSettings(); });
-            }
-            else if (Flat)
-                SliderRow("Panel opacity", 10, 90, Math.Round(S.FlatOpacity * 100), v => $"{v:0}%", v => { S.FlatOpacity = v / 100; Changed(); });
-            else SliderRow("Glass tint", 5, 85, S.Tint * 100, v => $"{v:0}%", v => { S.Tint = v / 100; Changed(); });
+        }
 
-            SubSection("Palette");
-            Toggle("Use wallpaper colors", S.UseWallpaperColors, v => { S.UseWallpaperColors = v; Changed(); Rebuild(); });
-            Group(S.UseWallpaperColors, "Turn off Use wallpaper colors to choose the palette.", () =>
-            {
-                ColorRow("Primary", () => S.PrimaryColor, v => { S.PrimaryColor = v; Changed(); });
-                ColorRow("Accent (secondary)", () => S.AccentColor, v => { S.AccentColor = v; Changed(); });
-            });
-            SubSection("Border and motion");
-            bool localBody = style == "Frosted" && !(BodySync && _dock.SignalRgbStreaming);
-            bool synced = EdgeSync && _dock.SignalRgbStreaming;
-            Group(Flat, "Flat style has no border or motion. Choose Glass or Frosted.", () =>
-            {
-                Locked(Pills(synced && localBody ? "Fallback border effect" : "Border effect", new[] { "Off", "Solid", "Comet", "Flow", "Rainbow" }, S.NeonMode,
-                    v => { S.NeonMode = v; Changed(); Rebuild(); }), synced && !localBody,
-                    "SignalRGB controls the border. Set SignalRGB zones to Whole body or Neither.");
-                Locked(SliderRow("Glow strength", 0, 100, Math.Round(S.NeonGlow * 100), v => $"{v:0}%", v => { S.NeonGlow = v / 100; Changed(); }),
-                    !Flat && !BorderOn, "Select a border effect to enable glow.");
-                bool moving = localBody || (!synced && S.NeonMode is "Comet" or "Flow" or "Rainbow");
-                Locked(SliderRow("Animation speed", 1, 10, Math.Round(S.NeonSpeed / .3), v => $"{v:0}", v => { S.NeonSpeed = v * .3; Changed(); }),
-                    !Flat && !moving, synced ? "SignalRGB controls animation speed." : "Border effect is " + S.NeonMode + ". Choose a moving effect.");
-            });
-            if (localBody) Hint(synced
-                ? "SignalRGB lights the border until it disconnects. Rainbow also changes the frosted body now. Other choices use the palette."
-                : "Animation speed also controls frosted glass. Rainbow changes its colors.");
-            if (EdgeSync && !synced) Hint("SignalRGB is waiting for a scene. Local effects apply until it connects.");
+        private void PageSignalRgb()
+        {
+            Section("SignalRGB");
+            SignalRgbSection();
             if (S.SignalRgbEnabled) Effects();
         }
 
@@ -565,18 +629,18 @@ namespace NexusDock.Views
         private void Effects()
         {
             SubSection("Shared SignalRGB scenes");
-            Hint("Alerts take priority over LiveDock scenes, then game mode. Type a scene name or pick one with SignalRGB Pro.");
+            Hint("Alerts take priority over mini dock and list scenes, then the gaming scene. Type a scene name or pick one with SignalRGB Pro.");
             var game = EffectRow("While gaming", S.GameEffect, v => { S.GameEffect = v; _dock.SaveSettings(); _dock.SyncEffects(); });
-            Locked(game, !S.GameModeEnabled, "Enable full-screen detection in Game mode.");
+            Locked(game, !S.GameModeEnabled, "Enable full-screen detection in Gaming.");
             var alert = EffectRow("During alerts", S.AlertEffect, v => { S.AlertEffect = v; _dock.SaveSettings(); _dock.SyncEffects(); });
-            Locked(alert, !S.AlertsEnabled, "Enable Alerts in Gauges & alerts.");
+            Locked(alert, !S.AlertsEnabled, "Enable Alerts in Gauges.");
             _sharedScene = EffectRow("Default scene (all docks)", S.NormalEffect, v => { S.NormalEffect = v; _dock.SaveSettings(); _dock.SyncEffects(); });
             Hint("After the primary app exits, return to this scene when no other override is active. Leave blank to restore the previous scene if available.");
         }
 
         private void PageGauges()
         {
-            Section("Gauges & alerts");
+            Section("Gauges");
             var size = SliderRow("Main dock gauge size", Settings.MinGaugeSize, Settings.MaxGaugeSize,
                 S.MainGaugeSize, v => $"{v:0} px", _ => _dock.SaveSettings(), v =>
                 {
@@ -654,7 +718,7 @@ namespace NexusDock.Views
             _localDock = group;
             _editingGroup = null;
             _page = "LocalMini";
-            _navScroll.Visibility = Visibility.Collapsed;
+            _sidebar.Visibility = Visibility.Collapsed;
             _navColumn.MinWidth = 0;
             _navColumn.Width = new GridLength(0);
             _root.Children.Clear();
@@ -664,7 +728,7 @@ namespace NexusDock.Views
 
         internal void RefreshIconSettings()
         {
-            if (_page is "LocalMini" or "Apps" or "MiniDocks" or "Appearance") Rebuild();
+            if (_page is "LocalMini" or "Apps" or "MiniDocks" or "Icons") Rebuild();
         }
 
         internal void RefreshGroup(AppList group)
@@ -675,20 +739,9 @@ namespace NexusDock.Views
         private void PageMiniDocks()
         {
             Section("Mini docks");
-            SubSection("Global settings");
+            SubSection("Defaults for all mini docks");
             Locked(PopoutScaleRow(), !VisibleModule(ModuleIds.Apps), "Show Apps in Modules to open mini docks.");
             Hint("This scale applies to mini docks using global sizing. Change it for one mini dock with its gear.");
-            Locked(Toggle("Animate launcher icons", S.AnimateMiniDockGifs, value =>
-            {
-                S.AnimateMiniDockGifs = value;
-                _dock.RefreshArtwork();
-            }, "Play animated WebP and GIF icons when the dock is visible. Turn off to show only the first frame."),
-                !SystemParameters.ClientAreaAnimation, "Enable animation effects in Windows accessibility settings.");
-            Actions(("Open Custom Icons folder", () =>
-            {
-                var dir = System.IO.Directory.CreateDirectory(IconCropWindow.Folder);
-                Process.Start(new ProcessStartInfo(dir.FullName) { UseShellExecute = true });
-            }));
             SubSection("Your mini docks");
             Hint("Choose a mini dock to change its launcher icon, apps, appearance or launch behavior.");
             foreach (var parent in S.Lists)
@@ -764,9 +817,6 @@ namespace NexusDock.Views
             });
             Locked(Toggle("Show names under pinned apps", S.ShowLabels, v => { S.ShowLabels = v; Changed(); }),
                 !apps, "Show Apps in Modules to display pinned app names.");
-            Locked(Toggle("Animate icons on hover", S.AnimateIcons, v => { S.AnimateIcons = v; _dock.SaveSettings(); }),
-                (!apps && !running) || !SystemParameters.ClientAreaAnimation,
-                !SystemParameters.ClientAreaAnimation ? "Enable Animation effects in Windows accessibility settings." : "Show Apps or Running apps in Modules.");
             Locked(Toggle("Window previews on hover", S.ShowWindowPreviews, v => { S.ShowWindowPreviews = v; Changed(); }),
                 !apps && !running, "Show Apps or Running apps in Modules.");
             Locked(Toggle("Include background apps", S.RunningShowBackground, v => { S.RunningShowBackground = v; Changed(); }),
@@ -797,7 +847,8 @@ namespace NexusDock.Views
 
         private void PageTools()
         {
-            Section("Tools & launch");
+            Section("Power tools");
+            Actions(("PC care…", () => ShowPage("PcCare")));
             bool hidden = !VisibleModule(ModuleIds.Tools);
             Group(hidden, "Tools is hidden. Open Modules and select Show beside Tools.", () =>
             {
@@ -812,7 +863,7 @@ namespace NexusDock.Views
                         Changed();
                     });
                 }
-                SubSection("Power tools");
+                SubSection("Administrator shortcuts");
                 Hint("Hidden removes the shortcut. Ask lets you choose each time. Admin requests administrator access through Windows.");
                 Launch("Command Prompt", S.ShowCmd, S.CmdOpenAs, v => S.ShowCmd = v, v => S.CmdOpenAs = v);
                 Launch("PowerShell", S.ShowPowerShell, S.PowerShellOpenAs, v => S.ShowPowerShell = v, v => S.PowerShellOpenAs = v);
@@ -851,21 +902,22 @@ namespace NexusDock.Views
 
         private void PageGame()
         {
-            Section("Game mode");
+            Section("Gaming");
             Toggle("Full-screen detection", S.GameModeEnabled, v => { S.GameModeEnabled = v; Changed(); Rebuild(); },
-                S.DockOnTop ? "Hide the dock while a full-screen app is in front. Alt+Tab behavior is under Position & windows." : "The dock stays behind the game. Detection still enables the overlay and game scene.");
+                S.DockOnTop ? "Hide the dock while a full-screen app is in front. Alt+Tab behavior is under Layout." : "The dock stays behind the game. Detection still enables the overlay and game scene.");
             Locked(Toggle("Hardware overlay", S.GameOverlay, v => { S.GameOverlay = v; Changed(); Rebuild(); },
                 "Show CPU and GPU temperatures and RAM usage over borderless games. Exclusive full screen can cover it."),
                 !S.GameModeEnabled, "Turn on Full-screen detection to use the overlay.");
             Locked(Pills("Overlay corner", new[] { "TopLeft", "TopRight", "BottomLeft", "BottomRight" }, S.OverlayCorner,
                 v => { S.OverlayCorner = v; Changed(); }, v => v.Replace("Top", "Top ").Replace("Bottom", "Bottom ").ToLower().Trim()),
                 !S.GameModeEnabled || !S.GameOverlay, !S.GameModeEnabled ? "Full-screen detection is off." : "Turn on Hardware overlay to choose its corner.");
-            Actions(("Window behavior", () => ShowPage("Layout")), ("Appearance", () => ShowPage("Appearance")));
+            Actions(("Window behavior", () => ShowPage("Layout")), ("Gaming scene", () => ShowPage("SignalRGB")));
         }
 
         private void PagePcCare()
         {
             Section("PC care");
+            Actions(("‹  Power tools", () => ShowPage("Tools")));
 
             Hint("Review files before cleanup, manage Windows startup apps or run Windows repair tools.");
             var care = new WrapPanel();
@@ -895,7 +947,7 @@ namespace NexusDock.Views
 
         private void PageGeneral()
         {
-            Section("General & backup");
+            Section("General");
             SubSection("Startup");
             Toggle("Start SpectraDock with Windows", StartupService.StartsWithWindows(), v => { StartupService.SetStartWithWindows(v); S.StartWithWindows = v; Changed(); });
 
@@ -946,7 +998,7 @@ namespace NexusDock.Views
             }
 
             SubSection("Backup and troubleshooting");
-            Hint("A personal backup includes app lists and local settings. To share only appearance or layout, use Themes & presets.");
+            Hint("A personal backup includes app lists and local settings. To share only appearance or layout, open Appearance → Themes & presets.");
             var buttons = new WrapPanel();
             var export = Ui.Button("Save full backup…");
             export.Click += (s, e) =>
@@ -1054,7 +1106,7 @@ namespace NexusDock.Views
 
         private Grid PopoutScaleRow(AppList group = null)
         {
-            string label = group == null ? "Global popout icon scale" : "Popout icon scale";
+            string label = group == null ? "Default icon scale" : "Mini dock icon scale";
             var sizes = new TextBlock { Foreground = Ui.Dim, FontSize = 12, TextWrapping = TextWrapping.Wrap };
             string Describe(double percent)
             {
@@ -1517,7 +1569,7 @@ namespace NexusDock.Views
             stack.Children.Add(addRow);
             if (mini)
             {
-                Heading("Popout appearance");
+                Heading("Mini dock appearance");
                 string inactive = !VisibleModule(ModuleIds.Apps) ? "Show Apps in Modules to open mini docks." : null;
                 void Option(string text, bool value, Action<bool> set, string reason = null, bool refresh = false)
                 {
@@ -1546,7 +1598,7 @@ namespace NexusDock.Views
                 Option("Show names in this popout", list.ShowTileNames, v => list.ShowTileNames = v, inactive);
                 Option("Show CPU, GPU and RAM gauges", list.ShowLiveGauges, v => list.ShowLiveGauges = v, inactive);
                 Option("Sync launch button color with SignalRGB", list.SyncLaunchColor, v => list.SyncLaunchColor = v,
-                    inactive ?? (!S.SignalRgbEnabled ? "Turn on SignalRGB control in Appearance." : null), refresh: true);
+                    inactive ?? (!S.SignalRgbEnabled ? "Enable SignalRGB control in Settings → SignalRGB." : null), refresh: true);
                 if (inactive == null)
                     stack.Children.Add(Reason(list.SyncLaunchColor && S.SignalRgbEnabled
                         ? "Uses the live scene when connected and the primary color otherwise."
@@ -1579,7 +1631,7 @@ namespace NexusDock.Views
             stack.Children.Add(scene);
             if (!S.SignalRgbEnabled || list.Apps.Count == 0)
             {
-                string reason = !S.SignalRgbEnabled ? "Turn on SignalRGB control in Appearance." : "Add an app above to assign a scene.";
+                string reason = !S.SignalRgbEnabled ? "Enable SignalRGB control in Settings → SignalRGB." : "Add an app above to assign a scene.";
                 Dim(mode, reason);
                 Dim(scene, reason);
                 stack.Children.Add(Reason(reason));
@@ -1599,11 +1651,11 @@ namespace NexusDock.Views
                     : "Shared default on exit — " + S.NormalEffect));
             if (!mini)
             {
-                var lighting = Ui.Button(S.SignalRgbEnabled ? "Edit shared scenes…" : "Open Appearance…");
+                var lighting = Ui.Button(S.SignalRgbEnabled ? "Edit shared scenes…" : "Open SignalRGB…");
                 lighting.HorizontalAlignment = HorizontalAlignment.Left;
                 lighting.Click += (_, _) =>
                 {
-                    ShowPage("Appearance");
+                    ShowPage("SignalRGB");
                     if (S.SignalRgbEnabled) Dispatcher.BeginInvoke(new Action(() => _sharedScene?.BringIntoView()), DispatcherPriority.Loaded);
                 };
                 stack.Children.Add(lighting);

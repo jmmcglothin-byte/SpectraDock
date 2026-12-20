@@ -24,7 +24,7 @@ public partial class SettingsWindow
     private void Preview()
     {
         _preview.Child = null;
-        _preview.Visibility = _page is "Studio" or "Appearance"
+        _preview.Visibility = _page is "Studio" or "Appearance" or "SignalRGB"
             ? Visibility.Visible : Visibility.Collapsed;
         if (_preview.Visibility != Visibility.Visible) return;
         var content = new StackPanel();
@@ -117,6 +117,7 @@ public partial class SettingsWindow
     private void Studio()
     {
         Section("Themes & presets");
+        Actions(("‹  Appearance", () => ShowPage("Appearance")));
         if (_pending != null)
         {
             Hint("The live preview above shows your current dock. Review the incoming " + _pending.Kind.ToLowerInvariant() + " below.");
@@ -142,7 +143,7 @@ public partial class SettingsWindow
             _undo = null;
             Rebuild();
         }));
-        Actions(("Customize lighting", () => ShowPage("Appearance")), ("Arrange modules", () => ShowPage("Modules")));
+        Actions(("SignalRGB", () => ShowPage("SignalRGB")), ("Arrange modules", () => ShowPage("Modules")));
         Section("Share a preset");
         Hint("Themes include colors, lighting zones and glass effects. Layouts include module order, floating panels, placement, icon sizes and pinned labels. Apps, usage history and monitor selection stay local.");
         Actions(("Export theme", () => ExportPreset(true,false)), ("Export layout", () => ExportPreset(false,true)),
