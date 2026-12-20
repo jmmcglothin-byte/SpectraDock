@@ -206,7 +206,7 @@
                                     MouseLeftButtonUp="Running_LeftUp" MouseRightButtonUp="Running_RightUp"
                                     MouseEnter="Running_MouseEnter" MouseLeave="App_MouseLeave"
                                     ToolTipService.InitialShowDelay="1200">
-                                <Image Source="{Binding Icon}" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" />
+                                <c:MiniDockImage Fallback="{Binding Icon}" Loaded="Launcher_Loaded" Width="20" Height="20" RenderOptions.BitmapScalingMode="HighQuality" />
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

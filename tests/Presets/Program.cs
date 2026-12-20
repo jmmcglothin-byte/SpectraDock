@@ -364,3 +364,35 @@ Console.WriteLine("Independent mini dock icon settings and backward-compatible d
     try { DecodeWebp("AAAA", true); Check(false); } catch (InvalidDataException) { }
 }
 Console.WriteLine("WebP transparency, animation, timing, static mode and invalid input passed.");
+
+{
+    var gamePrefs = System.Text.Json.JsonSerializer.Deserialize<Settings>("{}");
+    Check(gamePrefs.GlobalIcons[AppIconRules.Game] == AppIconRules.Mist);
+    using var bundled = AppIconRules.OpenMist();
+    var mist = WebpIcon.Decode(bundled, true);
+    Check(mist.Width==144 && mist.Height==144 && mist.Pixels.Length==48);
+    Check(mist.Delays.Sum()==4000 && mist.Pixels.Sum(frame=>frame.Length) <= 4194304);
+    Check(!mist.Pixels[0].SequenceEqual(mist.Pixels[15]));
+    Check(mist.Pixels[0].Where((_, index) => index%4==3).Any(alpha=>alpha==0));
+    var gameList = new AppList();
+    var steamEntry = new AppEntry { Path="Predecessor.url", LocalIcon="old.png" };
+    var otherEntry = new AppEntry { Path="other.exe", LocalIcon="unrelated.png" };
+    gamePrefs.Lists.Add(gameList);
+    gameList.Apps.Add(steamEntry);
+    gameList.Apps.Add(otherEntry);
+    var gamePanel=gamePrefs.CreateMiniDock(steamEntry);
+    gamePanel.LauncherIconPath="previous.webp";
+    gamePrefs.IconChoices["Predecessor.exe"]="";
+    string TargetOf(string path) => path=="game.lnk" ? "PredecessorClient-Win64-Shipping.exe" : path;
+    Check(AppIconRules.Key("game.lnk", TargetOf)==AppIconRules.Game);
+    Check(AppIconRules.Key("steam://rungameid/961200", TargetOf)==AppIconRules.Game);
+    Check(AppIconRules.Key("steam://rungameid/9612000", TargetOf)!=AppIconRules.Game);
+    AppIconRules.Apply(gamePrefs,AppIconRules.Game,"override.webp",TargetOf);
+    Check(gamePrefs.GlobalIcons[AppIconRules.Game]=="override.webp" && steamEntry.LocalIcon==null);
+    Check(gamePanel.Primary().LocalIcon==null && gamePanel.LauncherIconPath=="");
+    Check(gamePrefs.IconChoices.Count==0 && otherEntry.LocalIcon=="unrelated.png");
+    AppIconRules.Apply(gamePrefs,AppIconRules.Game,"",TargetOf);
+    var afterRestart = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(gamePrefs));
+    Check(afterRestart.GlobalIcons[AppIconRules.Game]=="");
+}
+Console.WriteLine("Bundled Predecessor animation, global app overrides and restore passed.");

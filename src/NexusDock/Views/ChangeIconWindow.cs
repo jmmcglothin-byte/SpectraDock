@@ -17,15 +17,20 @@ namespace NexusDock.Views
             Margin = new Thickness(4, 5, 4, 5), Visibility = Visibility.Collapsed };
         private readonly bool _launcher;
         private readonly string _name;
+        private readonly bool _globalOnly;
+        private readonly string _existing;
+        internal bool SetGlobal { get; private set; }
         private readonly Brush _mint = new SolidColorBrush(Color.FromRgb(114,242,219));
         private int _generation;
         // null selects global app rules, empty selects the original app image.
         // Cancellation is always represented by ShowDialog() != true.
         internal string Selection { get; private set; }
 
-        internal ChangeIconWindow(string name, bool launcher)
+        internal ChangeIconWindow(string name, bool launcher, string existing = null, bool globalOnly = false)
         {
             _name = name;
+            _existing = existing;
+            SetGlobal = _globalOnly = globalOnly;
             _launcher = launcher;
             Title = "Change icon";
             Width = 440;
@@ -70,7 +75,13 @@ namespace NexusDock.Views
 
         private void Choices()
         {
-            Header(_name, _launcher ? "Change this mini dock’s launcher only." : "Change this app’s icon in SpectraDock.");
+            Header(_name, _globalOnly ? "Global app icon" : _launcher ? "Mini dock launcher" : "App icon");
+            if (!_globalOnly)
+                _body.Children.Add(Ui.Switch(SetGlobal, value => SetGlobal = value, "Set as global"));
+            _body.Children.Add(new TextBlock { Text = _globalOnly
+                ? "Applies to every copy of this app, replacing individual icon choices."
+                : "Global replaces this app’s icon in every list and mini dock, including existing overrides.",
+                Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4,5,4,10), FontSize = 12 });
             void Option(string glyph, string title, string hint, Action action)
             {
                 var b = Ui.Button("", Ui.Line);
@@ -97,14 +108,20 @@ namespace NexusDock.Views
             Option("\uE790", "Custom", "Crop a new image. WebP and PNG preferred.", () => Browse(false));
             _body.Children.Add(_status);
             var footer = new WrapPanel { Margin = new Thickness(0,10,0,0) };
+            if (!_globalOnly && !string.IsNullOrEmpty(_existing))
+            {
+                var promote = Ui.Button("Set current icon as global", _mint);
+                promote.Click += (_, _) => { SetGlobal = true; Choose(_existing); };
+                footer.Children.Add(promote);
+            }
             if (!_launcher)
             {
-                var auto = Ui.Button("Use global settings");
-                auto.Click += (_, _) => Choose(null);
+                var auto = Ui.Button(_globalOnly ? "Reset default" : "Use global settings");
+                auto.Click += (_, _) => { SetGlobal = _globalOnly; Choose(null); };
                 footer.Children.Add(auto);
             }
             var reset = Ui.Button(_launcher ? "Use app icon" : "Restore original");
-            reset.Click += (_, _) => Choose("");
+            reset.Click += (_, _) => { if (_launcher) SetGlobal = false; Choose(""); };
             footer.Children.Add(reset);
             var cancel = Ui.Button("Cancel");
             cancel.IsCancel = true;
@@ -137,7 +154,7 @@ namespace NexusDock.Views
                 }
                 else
                 {
-                    path = await IconCropWindow.PickAsync(this, path, _launcher);
+                    path = await IconCropWindow.PickAsync(this, path, true);
                     if (path == null) return;
                 }
                 Choose(path);

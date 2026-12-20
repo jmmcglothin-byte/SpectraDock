@@ -11,11 +11,15 @@
     <Compile Include="../../src/NexusDock/Services/IconPixels.cs" />
     <Compile Include="../../src/NexusDock/Views/DockWindow.Scenes.cs" />
     <Compile Include="../../src/NexusDock/Services/PredecessorIcon.cs" />
+    <Compile Include="../../src/NexusDock/Services/AppIconRules.cs" />
     <Compile Include="../../src/NexusDock/Services/IconQuality.cs" />
     <Compile Include="../../src/NexusDock/Services/WebpIcon.cs" />
     <Compile Include="../../src/NexusDock/Services/IconCrop.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../src/NexusDock/Assets/Predecessor-Mist.webp" LogicalName="SpectraDock.PredecessorMist" />
   </ItemGroup>
 </Project>

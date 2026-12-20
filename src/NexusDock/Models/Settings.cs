@@ -6,6 +6,7 @@ namespace NexusDock.Models
     public class AppEntry
     {
         public string Path { get; set; } = "";
+        public string LocalIcon { get; set; }
         public AppList MiniDock { get; set; }
 
         internal AppEntry LaunchCopy()
@@ -191,6 +192,10 @@ namespace NexusDock.Models
         public bool TraceIcons { get; set; } = true;
         public int IconStrength { get; set; } = 55;
         // Absent = automatic, empty = original, otherwise a local artwork file.
+        public Dictionary<string,string> GlobalIcons { get; set; } = new()
+        {
+            [Services.AppIconRules.Game] = Services.AppIconRules.Mist
+        };
         public Dictionary<string,string> IconChoices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public bool AnimateIcons { get; set; } = true;
         public string TaskManagerOpenAs { get; set; } = "Normal";

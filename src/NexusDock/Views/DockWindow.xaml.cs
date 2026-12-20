@@ -507,13 +507,14 @@ namespace NexusDock.Views
             return slot;
         }
 
-        private static async void LoadPrimaryIcon(ContentControl slot, string path)
+        private async void LoadPrimaryIcon(ContentControl slot, string path)
         {
             try
             {
                 var source = await Task.Run(() => AppCatalog.DockIcon(path));
                 if (source == null) return;
-                var image = new Image { Source = source, Width = slot.Width, Height = slot.Height };
+                var image = new Controls.MiniDockImage { Fallback = source, Width = slot.Width, Height = slot.Height };
+                await AnimateArtwork(image, path);
                 RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
                 slot.Content = image;
             }
@@ -560,8 +561,23 @@ namespace NexusDock.Views
 
         private async void Launcher_Loaded(object sender, RoutedEventArgs e)
         {
-            if (sender is Controls.MiniDockImage image && image.DataContext is AppItemVM item)
-                await image.DisplayAsync(item.Entry.MiniDock?.LauncherIconPath, S.AnimateMiniDockGifs);
+            if (sender is not Controls.MiniDockImage image) return;
+            if (image.DataContext is AppItemVM item)
+                await AnimateArtwork(image, item.Path, item.Entry);
+            else if (image.DataContext is RunningAppVM running)
+                await AnimateArtwork(image, running.App.ExePath);
+        }
+
+        private async Task AnimateArtwork(Controls.MiniDockImage image, string path, AppEntry entry = null)
+        {
+            var context = image.DataContext;
+            string launcher = entry?.MiniDock?.LauncherIconPath;
+            string file = !string.IsNullOrEmpty(launcher) ? launcher :
+                entry?.LocalIcon ?? await Task.Run(() => AppCatalog.Choice(path));
+            if (context != image.DataContext) return;
+            bool animated = file?.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) == true ||
+                file?.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) == true;
+            await image.DisplayAsync(animated || !string.IsNullOrEmpty(launcher) ? file : null, S.AnimateMiniDockGifs);
         }
 
         public void RebuildApps()
@@ -573,7 +589,7 @@ namespace NexusDock.Views
                 if (string.IsNullOrEmpty(entry.Name)) entry.Name = AppCatalog.DisplayName(entry.Path);
                 var item = new AppItemVM(entry, AppCatalog.ResolveTarget(entry.Path)) { Slot = slot++ };
                 VM.Apps.Add(item);
-                Task.Run(() => AppCatalog.DockIcon(entry.Path)).ContinueWith(t =>
+                Task.Run(() => AppCatalog.EntryIcon(entry)).ContinueWith(t =>
                 {
                     if (t.Result != null) item.Icon = t.Result;
                 }, TaskScheduler.FromCurrentSynchronizationContext());
@@ -710,7 +726,7 @@ namespace NexusDock.Views
                 if (missing.Count == 0) return;
                 foreach (var a in missing)
                 {
-                    var img = await Task.Run(() => AppCatalog.DockIcon(a.Path));
+                    var img = await Task.Run(() => AppCatalog.EntryIcon(a.Entry));
                     if (img != null) a.Icon = img;
                 }
                 Log.Info($"Icon retry: {missing.Count(a => a.Icon == null)} of {missing.Count} still missing");
@@ -853,7 +869,7 @@ namespace NexusDock.Views
             if (S.ActiveList != Settings.TopListId)
                 Item("", app.Entry.MiniDock == null ? "Create mini dock…" : "Edit mini dock…",
                     () => EditMiniDock(app.Entry));
-            Item("", "Change icon…", () => ChangeIcon(app.Name, app.Path, app.Entry.MiniDock));
+            Item("", "Change icon…", () => ChangeIcon(app.Name, app.Path, S.ActiveList == Settings.TopListId ? null : app.Entry));
             Item("", "Open", () =>
             {
                 if (!(app.IsRunning && AppCatalog.FocusExisting(app.ExePath)) && LaunchEntry(app.Entry)) CountLaunch(app.Path);

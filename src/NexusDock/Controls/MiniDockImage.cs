@@ -37,6 +37,15 @@ namespace NexusDock.Controls
             public long Bytes => Images.Sum(f => (long)f.PixelWidth * f.PixelHeight * 4);
         }
 
+        private static readonly Lazy<Frames> MistAnimation = new(() => LoadMist(true));
+        private static readonly Lazy<Frames> MistStill = new(() => LoadMist(false));
+        private static Frames LoadMist(bool play)
+        {
+            using var input = AppIconRules.OpenMist();
+            var art = WebpIcon.Decode(input, play);
+            return new Frames(Enumerable.Range(0, art.Pixels.Length).Select(i => AppCatalog.WebpFrame(art, i)).ToArray(), art.Delays);
+        }
+
         private static readonly LinkedList<(string File, long Stamp, bool Play, Frames Data)> Cache = new();
         private static long _bytes;
         private DispatcherTimer _timer;
@@ -106,6 +115,7 @@ namespace NexusDock.Controls
         // thread only swaps frozen frame references and never waits on this lock.
         private static Frames Read(string file, bool play)
         {
+            if (file == AppIconRules.Mist) return play ? MistAnimation.Value : MistStill.Value;
             if (!Path.IsPathFullyQualified(file) || file.StartsWith(@"\\") || file.StartsWith("//"))
                 throw new InvalidDataException();
             var info = new FileInfo(file);

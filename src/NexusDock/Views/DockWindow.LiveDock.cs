@@ -191,7 +191,7 @@ namespace NexusDock.Views
             foreach (var app in layout.DisplayOrder(group))
             {
                 var cell = layout.Cell(index++);
-                var logo = new Image { Width = cell.Pixels, Height = cell.Pixels };
+                var logo = new Controls.MiniDockImage { Width = cell.Pixels, Height = cell.Pixels };
                 RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
                 var tile = new StackPanel();
                 tile.Children.Add(logo);
@@ -254,7 +254,11 @@ namespace NexusDock.Views
                 }
                 button.Loaded += async (_, _) =>
                 {
-                    try { logo.Source = await Task.Run(() => AppCatalog.DockIcon(app.Path)); }
+                    try
+                    {
+                        logo.Fallback = await Task.Run(() => AppCatalog.EntryIcon(app));
+                        await AnimateArtwork(logo, app.Path, app);
+                    }
                     catch (Exception ex) { Log.Error("LiveDock icon", ex); }
                     if (logo.Source == null)
                     {

@@ -447,6 +447,27 @@ namespace NexusDock.Views
         private void PageAppearance()
         {
             Section("Appearance");
+            SubSection("Global app icons");
+            Hint("Right-click an app and choose Change icon → Set as global to use one image across SpectraDock.");
+            foreach (var pair in S.GlobalIcons.ToArray())
+            {
+                string key = pair.Key;
+                string label = key == AppIconRules.Game ? "Predecessor" : System.IO.Path.GetFileNameWithoutExtension(key);
+                if (string.IsNullOrEmpty(label)) label = key;
+                var edit = Ui.Button("Change icon…");
+                edit.Click += (_, _) =>
+                {
+                    var dialog = new ChangeIconWindow(label, false, globalOnly: true) { Owner = this };
+                    if (dialog.ShowDialog() != true) return;
+                    string chosen = dialog.Selection ?? (key == AppIconRules.Game ? AppIconRules.Mist : null);
+                    AppIconRules.Apply(S, key, chosen, AppCatalog.ResolveTarget);
+                    _dock.RefreshArtwork();
+                    Rebuild();
+                };
+                string description = pair.Value == AppIconRules.Mist ? "Mist · Soft Edge  ·  Animated WebP" :
+                    string.IsNullOrEmpty(pair.Value) ? "Original app icon" : System.IO.Path.GetFileName(pair.Value);
+                LabeledRow(label, edit, description).ToolTip = key == AppIconRules.Game ? description : key;
+            }
             SubSection("Icon quality");
             Toggle("Automatic enhancement", S.EnhanceIcons, v =>
             {
@@ -641,6 +662,11 @@ namespace NexusDock.Views
             (Content as Grid)?.Children.OfType<ScrollViewer>().LastOrDefault()?.ScrollToTop();
         }
 
+        internal void RefreshIconSettings()
+        {
+            if (_page is "LocalMini" or "Apps" or "MiniDocks" or "Appearance") Rebuild();
+        }
+
         internal void RefreshGroup(AppList group)
         {
             if (_localDock == group || _editingGroup == group.Id || _page == "MiniDocks") Rebuild();
@@ -655,8 +681,7 @@ namespace NexusDock.Views
             Locked(Toggle("Animate launcher icons", S.AnimateMiniDockGifs, value =>
             {
                 S.AnimateMiniDockGifs = value;
-                _dock.SaveSettings();
-                _dock.RebuildApps();
+                _dock.RefreshArtwork();
             }, "Play animated WebP and GIF icons when the dock is visible. Turn off to show only the first frame."),
                 !SystemParameters.ClientAreaAnimation, "Enable animation effects in Windows accessibility settings.");
             Actions(("Open Custom Icons folder", () =>
@@ -1407,7 +1432,7 @@ namespace NexusDock.Views
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var img = new Image { Width = 20, Height = 20, Margin = new Thickness(0, 0, 8, 0) };
-                System.Threading.Tasks.Task.Run(() => AppCatalog.DockIcon(a.Path)).ContinueWith(t => img.Source = t.Result,
+                System.Threading.Tasks.Task.Run(() => AppCatalog.EntryIcon(a)).ContinueWith(t => img.Source = t.Result,
                     System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
                 var label = new TextBlock { Text = a.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = a.Path };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

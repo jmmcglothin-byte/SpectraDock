@@ -21,6 +21,8 @@ namespace NexusDock.Services
         {
             internal bool Enabled, Trace;
             internal int Strength;
+            internal Dictionary<string,string> Global;
+            internal readonly ConcurrentDictionary<string,string> Keys = new();
             internal readonly Dictionary<string,string> Choices = new(StringComparer.OrdinalIgnoreCase);
             internal readonly ConcurrentDictionary<string,Lazy<ImageSource>> Pending = new(StringComparer.OrdinalIgnoreCase);
         }
@@ -28,6 +30,8 @@ namespace NexusDock.Services
         internal static void ConfigureIcons(Settings s)
         {
             var next = new Profile { Enabled=s.EnhanceIcons, Trace=s.TraceIcons, Strength=Math.Clamp(s.IconStrength,0,100) };
+            s.GlobalIcons ??= new();
+            next.Global = new(s.GlobalIcons);
             s.IconChoices ??= new();
             foreach (var pair in s.IconChoices) next.Choices[pair.Key]=pair.Value ?? "";
             s.IconChoices=new Dictionary<string,string>(next.Choices,StringComparer.OrdinalIgnoreCase);
@@ -72,9 +76,32 @@ namespace NexusDock.Services
             finally { profile.Pending.TryRemove(new KeyValuePair<string,Lazy<ImageSource>>(path,job)); }
         }
 
+        internal static string GlobalKey(string path) => AppIconRules.Key(path, ResolveTarget);
+
+        private static string Choice(string path, Profile profile)
+        {
+            if (profile.Choices.TryGetValue(path, out var file)) return file;
+            if (profile.Global == null || profile.Global.Count == 0) return null;
+            string key = profile.Keys.GetOrAdd(path, GlobalKey);
+            return profile.Global.TryGetValue(key, out var global) ? global : null;
+        }
+
+        internal static string Choice(string path) => string.IsNullOrEmpty(path) ? null : Choice(path, current);
+
+        internal static ImageSource EntryIcon(AppEntry entry)
+        {
+            if (entry.LocalIcon == null) return DockIcon(entry.Path);
+            if (entry.LocalIcon.Length > 0)
+            {
+                try { return ReadArtwork(entry.LocalIcon); }
+                catch (Exception ex) { Log.Error("Local icon unavailable", ex); }
+            }
+            return GetIcon(entry.Path, true);
+        }
+
         private static ImageSource MakeDockIcon(string path,Profile profile)
         {
-            if (profile.Choices.TryGetValue(path,out var file))
+            if (Choice(path,profile) is string file)
             {
                 if (file.Length==0) return GetIcon(path,true);
                 try { return ReadArtwork(file); }
@@ -208,6 +235,11 @@ namespace NexusDock.Services
 
         internal static ImageSource ReadArtwork(string file)
         {
+            if (file == AppIconRules.Mist)
+            {
+                using var mist = AppIconRules.OpenMist();
+                return WebpFrame(WebpIcon.Decode(mist, false), 0);
+            }
             if (!Path.IsPathFullyQualified(file) || file.StartsWith(@"\\") || file.StartsWith("//") ||
                 new FileInfo(file).Length>8388608) throw new InvalidDataException();
             using var stream=File.OpenRead(file);
