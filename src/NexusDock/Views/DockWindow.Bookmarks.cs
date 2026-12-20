@@ -29,7 +29,7 @@ namespace NexusDock.Views
         [DllImport("user32.dll", EntryPoint = "PostMessageW")]
         private static extern bool RequestWebClose(IntPtr handle, uint message, IntPtr wParam, IntPtr lParam);
 
-        private AppList CompanionGroup(AppEntry entry) => S.Lists.FirstOrDefault(g =>
+        private AppList CompanionGroup(AppEntry entry) => S.AllGroups().FirstOrDefault(g =>
             g.Apps.Contains(entry) && g.Primary() is AppEntry main && main != entry && !Targets.IsWeb(main.Path));
 
         private void CheckWebWindows(HashSet<string> running)
@@ -41,7 +41,7 @@ namespace NexusDock.Views
                 try
                 {
                     if (web.Process.HasExited || !web.Bookmark.CloseWithPrimary ||
-                        !S.Lists.Contains(web.Group) || !web.Group.Apps.Contains(web.Bookmark) ||
+                        !S.AllGroups().Contains(web.Group) || !web.Group.Apps.Contains(web.Bookmark) ||
                         web.Group.Primary()?.Path != web.Primary) continue;
                     long now = Environment.TickCount64;
                     if (web.Handle == IntPtr.Zero)

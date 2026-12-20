@@ -256,22 +256,29 @@ Console.WriteLine("Automatic tracing, holes, color, strength, transparency and i
 
 {
     var dock = Settings.CreateDefault();
-    var pinnedList = dock.Lists[0];
-    pinnedList.AutoContext = true;
-    dock.ActiveList = pinnedList.Id;
-    dock.LiveDock = false;
-    var mini = new AppList { Name = "Mini", Apps = { new AppEntry { Path = "mini.exe" } } };
-    dock.AddLiveDock(mini);
-    Check(dock.ActiveList == pinnedList.Id && pinnedList.Apps.Count == 0);
-    Check(!mini.AutoContext && pinnedList.AutoContext);
-    Check(dock.OpensPopout(mini.Id, false));
-    Check(!dock.OpensPopout(mini.Id, true));
-    Check(!dock.OpensPopout(Settings.TopListId, false));
-    Check(!dock.OpensPopout("missing", false));
-    dock.LiveDock = false;
-    Check(!dock.OpensPopout(mini.Id, false));
-    dock.ActiveList = Settings.TopListId;
-    dock.AddLiveDock(new AppList());
-    Check(dock.ActiveList == Settings.TopListId);
+    var gaming = dock.Lists[0];
+    var icon = new AppEntry { Name="Game", Path="game.exe", Args="--start" };
+    var bookmark = new AppEntry { Name="Chat", Path=site, Browser=Bookmarks.Primary, OpenAsApp=true };
+    gaming.Apps.Add(icon);
+    gaming.Apps.Add(bookmark);
+    dock.ActiveList = gaming.Id;
+    var mini = dock.CreateMiniDock(icon);
+    Check(dock.Lists.Count == 3 && gaming.Apps.Count == 2 && dock.ActiveList == gaming.Id);
+    Check(gaming.AutoContext && !mini.AutoContext && !dock.Lists.Contains(mini));
+    Check(mini.Primary() != icon && mini.Primary().Args=="--start" && mini.Primary().MiniDock == null);
+    Check(dock.CreateMiniDock(icon) == mini && dock.CreateMiniDock(mini.Primary()) == null);
+    var webMini = dock.CreateMiniDock(bookmark);
+    Check(webMini.Primary().OpenAsApp && webMini.Primary().Browser == Bookmarks.Primary);
+    Check(dock.AllGroups().Count()==5);
+    var savedDock=System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(dock));
+    Check(savedDock.Lists.Count==3 && savedDock.Lists[0].Apps[1].MiniDock.Id==webMini.Id);
+    icon.MiniDock=null;
+    gaming.LaunchAll=true;
+    var migrated=dock.CreateMiniDock(icon,gaming);
+    Check(migrated.Id!=gaming.Id && migrated.LaunchAll && migrated.Apps.Count==2);
+    Check(migrated.Apps.All(a=>a.MiniDock==null));
+    migrated.Apps.Clear();
+    Check(gaming.Apps.Count==2 && bookmark.MiniDock==webMini);
+    Check(dock.CreateMiniDock(new AppEntry { Path=icon.Path })==null);
 }
-Console.WriteLine("LiveDock creation and independent Apps selection checks passed.");
+Console.WriteLine("Independent app and bookmark mini docks, list copying and persistence passed.");

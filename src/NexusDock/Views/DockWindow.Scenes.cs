@@ -81,7 +81,7 @@ namespace NexusDock.Views
 
         internal void SyncEffects()
         {
-            if (_session != null && (_stoppingScenes || !S.SignalRgbEnabled || !S.Lists.Contains(_session.Group)
+            if (_session != null && (_stoppingScenes || !S.SignalRgbEnabled || !S.AllGroups().Contains(_session.Group)
                 || _session.Group.Primary()?.Path != _session.Path))
             {
                 _session = null;

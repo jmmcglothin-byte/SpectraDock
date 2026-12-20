@@ -71,6 +71,14 @@ namespace NexusDock.Views
             SyncEffects();
             Expect("Home");
 
+            var nested = S.CreateMiniDock(group.Primary(), group);
+            nested.Effect = "Mini";
+            StartGroupScene(nested, true);
+            CheckGroupScenes(new() { "game.exe" });
+            Expect("Mini");
+            CheckGroupScenes(new());
+            Expect("Home");
+
             S.NormalEffect = "";
             StartGroupScene(group, true);
             CheckGroupScenes(new());

@@ -6,6 +6,15 @@ namespace NexusDock.Models
     public class AppEntry
     {
         public string Path { get; set; } = "";
+        public AppList MiniDock { get; set; }
+
+        internal AppEntry LaunchCopy()
+        {
+            var copy = (AppEntry)MemberwiseClone();
+            copy.MiniDock = null;
+            return copy;
+        }
+
         public string Browser { get; set; } = "Windows default";
         public bool CloseWithPrimary { get; set; }
         public bool OpenAsApp { get; set; }
@@ -47,6 +56,16 @@ namespace NexusDock.Models
         public string SymbolColor { get; set; } = "Primary";
         public string TileColor { get; set; } = "Transparent";
         public List<AppEntry> Apps { get; set; } = new List<AppEntry>();
+        internal AppList CopyAsMiniDock()
+        {
+            var copy = (AppList)MemberwiseClone();
+            copy.Id = Guid.NewGuid().ToString("N");
+            copy.Apps = Apps.ConvertAll(a => a.LaunchCopy());
+            copy.TriggerApps = new List<string>();
+            copy.ActiveFrom = copy.ActiveTo = null;
+            return copy;
+        }
+
         // Optional time-of-day profile: the dock switches to this list when the hour enters the window.
         public int? ActiveFrom { get; set; }
         public int? ActiveTo { get; set; }
@@ -193,7 +212,6 @@ namespace NexusDock.Models
         public string CmdOpenAs { get; set; } = "Ask";
         public string PowerShellOpenAs { get; set; } = "Ask";
         public bool ShowStart { get; set; } = true;
-        public bool LiveDock { get; set; } = true;
         public bool ContextAware { get; set; } = true;
         public List<PanelLayout> Panels { get; set; } = new List<PanelLayout>();
         public List<string> HiddenModules { get; set; } = new List<string>();
@@ -243,16 +261,32 @@ namespace NexusDock.Models
         public List<AppList> Lists { get; set; } = new List<AppList>();
         public string ActiveList { get; set; } = TopListId;
 
-        // A popout is independent of the list displayed in the Apps module.
-        public void AddLiveDock(AppList group)
+        // Only persistent list entries own mini docks. The launch entries inside
+        // a mini dock never carry children, even when copying an existing list.
+        public IEnumerable<AppList> AllGroups()
         {
-            group.AutoContext = false;
-            Lists.Add(group);
-            LiveDock = true;
+            foreach (var list in Lists)
+            {
+                yield return list;
+                if (list.Apps == null) continue;
+                foreach (var app in list.Apps)
+                    if (app.MiniDock != null) yield return app.MiniDock;
+            }
         }
 
-        public bool OpensPopout(string id, bool controlPressed) =>
-            LiveDock && !controlPressed && id != TopListId && Lists.Exists(l => l.Id == id);
+        public AppList CreateMiniDock(AppEntry owner, AppList template = null)
+        {
+            var list = Lists.Find(l => l.Apps.Contains(owner));
+            if (list == null || (template != null && template != list)) return null;
+            if (owner.MiniDock != null) return owner.MiniDock;
+            var mini = template == null
+                ? new AppList { Name = owner.Name, Apps = { owner.LaunchCopy() } }
+                : template.CopyAsMiniDock();
+            mini.PrimaryAppPath = owner.Path;
+            mini.AutoContext = false;
+            owner.MiniDock = mini;
+            return mini;
+        }
 
         public Dictionary<string, int> LaunchCounts { get; set; } = new Dictionary<string, int>();
         public List<string> HiddenFromTop { get; set; } = new List<string>();
