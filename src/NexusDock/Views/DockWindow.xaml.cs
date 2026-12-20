@@ -2099,6 +2099,7 @@ namespace NexusDock.Views
 
         private void OnGameEntered()
         {
+            _stopAfterCurrent = true;
             CloseLiveDock();
             // Behind-windows mode: the full-screen app already covers the dock, so don't hide it (no pop-back-in later).
             if (S.DockOnTop && !_altTabOn)

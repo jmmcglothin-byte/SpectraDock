@@ -64,6 +64,33 @@ internal static class UpdateCenterChecks
         Require(combined.ShouldNotify(true, false, now, now, combined.Signature));
         Require(UpdateSummary.From(new[] { "dock:127" }, true, false).Badge == "!");
         Require(UpdateSummary.Hours(0) == 6 && UpdateSummary.Hours(12) == 12);
+        const string sample = """
+            Name                    Id                         Version Available Source
+            ---------------------------------------------------------------------------
+            Visual Studio Code      Microsoft.VisualStudioCode 1.85.0  1.86.1    winget
+            Firefox                 Mozilla.Firefox            123.0   124.0
+            Truncated               Vendor.Ap…                 1       2
+            SpectraDock             Vendor.SpectraDock         1       2
+            4 upgrades available.
+            """;
+        var apps = PackageUpdates.Parse(sample, 0);
+        Require(apps.Items.Length == 2 && apps.Problem != null);
+        var eligible = PackageUpdates.Eligible(apps.Items, new[] { "mozilla.firefox" });
+        Require(eligible.Length == 1 && eligible.Single().Name == "Visual Studio Code");
+        var args = PackageUpdates.UpgradeArguments(eligible.Single());
+        Require(args.SequenceEqual(new[] { "upgrade", "--source", "winget", "--id", "Microsoft.VisualStudioCode",
+            "--exact", "--version", "1.86.1", "--disable-interactivity" }));
+        Require(PackageUpdates.Parse("source error", 1).Problem != null);
+        Require(PackageUpdates.Parse("no updates", unchecked((int)0x8A150014)).Problem == null);
+        Require(PackageUpdates.Parse("unexpected format", 0).Problem != null);
+        Require(PackageUpdates.Parse(sample + "\nFirefox Beta    Mozilla.Firefox   120   123", 0).Items.Length == 1);
+        try
+        {
+            PackageUpdates.UpgradeArguments(new PackageOffer("Bad", "--all", "1", "2"));
+            throw new Exception("Invalid package accepted");
+        }
+        catch (ArgumentException) { }
+        Console.WriteLine("WinGet parsing, exclusions, scoped version arguments and ambiguity checks passed.");
         var settings = Settings.CreateDefault();
         SettingsStore.NormalizeLayout(settings);
         Require(settings.Panels.Single().Modules.Count(m => m == ModuleIds.Updates) == 1);

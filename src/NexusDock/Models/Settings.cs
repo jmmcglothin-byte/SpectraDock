@@ -223,6 +223,8 @@ namespace NexusDock.Models
         public List<PanelLayout> Panels { get; set; } = new List<PanelLayout>();
         public List<string> HiddenModules { get; set; } = new List<string>();
         public int UpdateIntervalHours { get; set; } = 6;
+        public bool CheckApplications { get; set; } = true;
+        public List<string> ExcludedUpdates { get; set; } = new();
         public bool CheckWindows { get; set; } = true;
         public bool WindowsUpdateAlerts { get; set; } = true;
         public bool WindowsUpdateOnlyPending { get; set; }

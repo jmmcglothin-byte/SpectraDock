@@ -25,8 +25,8 @@ public partial class DockWindow
     private string _configuration;
     private bool HasWindowsSource => S.CheckWindows;
     private bool WantsWindows => _windowsEnabled && HasWindowsSource;
-    private bool HasSources => WantsWindows || S.AutoUpdateCheck;
-    private bool AnyBusy => _windowsBusy || _dockChecking;
+    private bool HasSources => WantsApps || WantsWindows || S.AutoUpdateCheck;
+    private bool AnyBusy => _installingApps || _packageChecking || _windowsBusy || _dockChecking;
     private UpdateSummary Summary()
     {
         var ids = new System.Collections.Generic.List<string>();
@@ -37,6 +37,11 @@ public partial class DockWindow
             ids.AddRange(_windowsStatus.Items.Select(i => "windows:" + i.Id));
             incomplete |= _windowsStatus.Incomplete;
         }
+        if (WantsApps)
+        {
+            ids.AddRange(EligibleApps.Select(i => "app:" + i.Key));
+            incomplete |= _packages?.Problem != null;
+        }
         return UpdateSummary.From(ids, WantsWindows && _windowsStatus?.Restart == true, incomplete);
     }
 
@@ -44,7 +49,9 @@ public partial class DockWindow
     {
         if (_windowsStopped) return;
         _windowsEnabled = !S.HiddenModules.Contains(ModuleIds.Updates);
-        string config = $"{_windowsEnabled}/{S.CheckWindows}/{S.AutoUpdateCheck}/{S.UpdateIntervalHours}";
+        S.ExcludedUpdates ??= new();
+        if (!WantsApps) { _packages = null; _pickedPackages.Clear(); _stopAfterCurrent = true; }
+        string config = $"{S.CheckApplications}/{_windowsEnabled}/{S.CheckWindows}/{S.AutoUpdateCheck}/{S.UpdateIntervalHours}";
         if (!_configured || _configuration != config)
         {
             if (!_configured) _windowsTimer.Tick += WindowsCheckDue;
@@ -112,6 +119,7 @@ public partial class DockWindow
         {
             var jobs = new System.Collections.Generic.List<Task>();
             if (S.AutoUpdateCheck) jobs.Add(CheckForUpdatesAsync(false));
+            if (WantsApps) jobs.Add(ReadApplications());
             if (WantsWindows) jobs.Add(ReadWindowsUpdates(online));
             await Task.WhenAll(jobs);
             if (_windowsStopped) return;
@@ -289,7 +297,7 @@ public partial class DockWindow
                 row.Children.Add(caption);
                 b.Content = row;
                 System.Windows.Automation.AutomationProperties.SetName(b, name + " · " + value);
-                b.Click += (_, _) => { expanded = expanded == name ? "" : name; Draw(); };
+                b.Click += (_, _) => { _pickingConfirmation = null; expanded = expanded == name ? "" : name; Draw(); };
                 panel.Children.Add(b);
                 return expanded == name;
             }
@@ -308,6 +316,7 @@ public partial class DockWindow
                     _ = CheckForUpdatesAsync(true);
                 }).IsEnabled = !_dockChecking && UpdateService.CurrentBuild > 0;
             }
+            if (WantsApps && Section("Applications", AppSummary)) ApplicationPane(panel);
             if (WantsWindows && Section("Windows", _windowsBusy ? "Checking…" : state?.Summary ?? "Not checked yet"))
             {
                 string status = _windowsSlow ? "Windows is taking longer than usual…" :
@@ -374,12 +383,12 @@ public partial class DockWindow
         _refreshWindowsPopup = Draw;
         popup.Closed += (_, _) =>
         {
-            if (_refreshWindowsPopup == Draw) _refreshWindowsPopup = null;
+            if (_refreshWindowsPopup == Draw) { _refreshWindowsPopup = null; _pickingConfirmation = null; }
             PaintUpdateBadge();
         };
         Draw();
         popup.IsOpen = true;
         AnimatePanel(shell, side);
-        if (WantsWindows && _windowsStatus == null && !_scanActive) _ = ScanCenter(false);
+        if (HasSources && !_scanActive && !AnyBusy && ((WantsWindows && _windowsStatus == null) || (WantsApps && _packages == null) || (S.AutoUpdateCheck && _dockChecked == null))) _ = ScanCenter(false);
     }
 }

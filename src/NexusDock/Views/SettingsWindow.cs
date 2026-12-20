@@ -435,6 +435,8 @@ namespace NexusDock.Views
                 v => { S.UpdateIntervalHours = int.Parse(v); UpdateOption(); }, v => v + " h");
             Group(!VisibleModule(ModuleIds.Updates), "Show Update Center above to enable these controls.", () =>
             {
+                Toggle("Applications via WinGet", S.CheckApplications, on => { S.CheckApplications = on; UpdateOption(); },
+                    "Lists eligible applications. Installation always requires your confirmation.");
                 Toggle("Windows updates", S.CheckWindows, on => { S.CheckWindows = on; UpdateOption(); });
                 Toggle("Update notifications", S.WindowsUpdateAlerts, on =>
                 {
