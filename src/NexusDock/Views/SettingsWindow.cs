@@ -118,7 +118,7 @@ namespace NexusDock.Views
             ("Layout", "Position & windows", "\uF0E2"),
             ("Modules", "Modules", "\uECA5"),
             ("Studio", "Themes & presets", "\uE771"),
-            ("Appearance", "Lighting & colors", "\uE790"),
+            ("Appearance", "Appearance", "\uE790"),
             ("#", "Behavior", ""),
             ("Apps", "Apps & LiveDocks", "\uE71D"),
             ("Tools", "Tools & launch", "\uE90F"),
@@ -355,8 +355,8 @@ namespace NexusDock.Views
             Locked(Toggle("Pulse the border on download", S.DownloadPulse,
                 v => { S.DownloadPulse = v; _dock.SaveSettings(); }),
                 !S.ShowDownloads || !BorderOn, !S.ShowDownloads ? "Show Downloads above to enable the pulse." :
-                Flat ? "Flat style has no border. Choose Glass or Frosted in Lighting & colors." :
-                "Border effect is Off in Lighting & colors.");
+                Flat ? "Flat style has no border. Choose Glass or Frosted in Appearance." :
+                "Border effect is Off in Appearance.");
         }
 
         private void PageLayout()
@@ -412,7 +412,22 @@ namespace NexusDock.Views
 
         private void PageAppearance()
         {
-            Section("Lighting & colors");
+            Section("Appearance");
+            SubSection("Icon quality");
+            Toggle("Automatic enhancement", S.EnhanceIcons, v =>
+            {
+                S.EnhanceIcons = v; _dock.RefreshArtwork(); Rebuild();
+            }, "Use local artwork and improve small icons. Custom replacements stay unchanged.");
+            Group(!S.EnhanceIcons, "Turn on Automatic enhancement to adjust icon quality.", () =>
+            {
+                Toggle("Adaptive vector tracing", S.TraceIcons, v => { S.TraceIcons = v; _dock.RefreshArtwork(); },
+                    "Draw simple, single-color logos as smooth outlines at any size.");
+                SliderRow("Enhancement strength", 0, 100, Math.Clamp(S.IconStrength, 0, 100), v => $"{v:0}%",
+                    v => { S.IconStrength = (int)v; _dock.RefreshArtwork(); });
+            });
+            Hint("Strength sharpens enlarged bitmap icons. Right-click a pinned app or popout tile for icon options.");
+            Actions(("Clear enhanced icon cache", () => _dock.ClearArtwork()));
+            SubSection("Lighting & colors");
             SignalRgbSection();
             SubSection("Surface");
             string style = BodySync ? "Frosted" : S.DockStyle;
@@ -743,7 +758,7 @@ namespace NexusDock.Views
             Locked(Pills("Overlay corner", new[] { "TopLeft", "TopRight", "BottomLeft", "BottomRight" }, S.OverlayCorner,
                 v => { S.OverlayCorner = v; Changed(); }, v => v.Replace("Top", "Top ").Replace("Bottom", "Bottom ").ToLower().Trim()),
                 !S.GameModeEnabled || !S.GameOverlay, !S.GameModeEnabled ? "Full-screen detection is off." : "Turn on Hardware overlay to choose its corner.");
-            Actions(("Window behavior", () => ShowPage("Layout")), ("Lighting & colors", () => ShowPage("Appearance")));
+            Actions(("Window behavior", () => ShowPage("Layout")), ("Appearance", () => ShowPage("Appearance")));
         }
 
         private void PagePcCare()
@@ -1299,7 +1314,7 @@ namespace NexusDock.Views
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var img = new Image { Width = 20, Height = 20, Margin = new Thickness(0, 0, 8, 0) };
-                System.Threading.Tasks.Task.Run(() => AppCatalog.GetIcon(a.Path)).ContinueWith(t => img.Source = t.Result,
+                System.Threading.Tasks.Task.Run(() => AppCatalog.DockIcon(a.Path)).ContinueWith(t => img.Source = t.Result,
                     System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
                 var label = new TextBlock { Text = a.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = a.Path };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1404,7 +1419,7 @@ namespace NexusDock.Views
             Option("Show names in this popout", list.ShowTileNames, v => list.ShowTileNames = v, inactive);
             Option("Show CPU, GPU and RAM gauges", list.ShowLiveGauges, v => list.ShowLiveGauges = v, inactive);
             Option("Sync launch button color with SignalRGB", list.SyncLaunchColor, v => list.SyncLaunchColor = v,
-                inactive ?? (!S.SignalRgbEnabled ? "Turn on SignalRGB control in Lighting & colors." : null), refresh: true);
+                inactive ?? (!S.SignalRgbEnabled ? "Turn on SignalRGB control in Appearance." : null), refresh: true);
             if (inactive == null)
                 stack.Children.Add(Reason(list.SyncLaunchColor && S.SignalRgbEnabled
                     ? "Uses the live scene when connected and the primary color otherwise."
@@ -1436,7 +1451,7 @@ namespace NexusDock.Views
             stack.Children.Add(scene);
             if (!S.SignalRgbEnabled || list.Apps.Count == 0)
             {
-                string reason = !S.SignalRgbEnabled ? "Turn on SignalRGB control in Lighting & colors." : "Add an app above to assign a scene.";
+                string reason = !S.SignalRgbEnabled ? "Turn on SignalRGB control in Appearance." : "Add an app above to assign a scene.";
                 Dim(mode, reason);
                 Dim(scene, reason);
                 stack.Children.Add(Reason(reason));
@@ -1454,7 +1469,7 @@ namespace NexusDock.Views
                 stack.Children.Add(Reason(string.IsNullOrWhiteSpace(S.NormalEffect)
                     ? "On exit, restore the previous scene when available."
                     : "Shared default on exit — " + S.NormalEffect));
-            var lighting = Ui.Button(S.SignalRgbEnabled ? "Edit shared scenes…" : "Open Lighting & colors…");
+            var lighting = Ui.Button(S.SignalRgbEnabled ? "Edit shared scenes…" : "Open Appearance…");
             lighting.HorizontalAlignment = HorizontalAlignment.Left;
             lighting.Click += (_, _) =>
             {

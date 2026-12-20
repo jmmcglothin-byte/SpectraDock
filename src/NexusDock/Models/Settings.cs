@@ -166,6 +166,11 @@ namespace NexusDock.Models
         public bool ShowMedia { get; set; } = true;
         public bool ShowAudio { get; set; } = true;
         public bool ShowConnections { get; set; } = true;
+        public bool EnhanceIcons { get; set; } = true;
+        public bool TraceIcons { get; set; } = true;
+        public int IconStrength { get; set; } = 55;
+        // Absent = automatic, empty = original, otherwise a local artwork file.
+        public Dictionary<string,string> IconChoices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public bool AnimateIcons { get; set; } = true;
         public string TaskManagerOpenAs { get; set; } = "Normal";
         public bool ShowLabels { get; set; } = false;

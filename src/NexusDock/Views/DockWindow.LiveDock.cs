@@ -229,6 +229,16 @@ namespace NexusDock.Views
                         ShowBookmarkMenu(anchor, app);
                     };
                 }
+                else
+                {
+                    button.ToolTip += " · Right-click for icon options";
+                    button.PreviewMouseRightButtonUp += (_, e) =>
+                    {
+                        e.Handled = true;
+                        popup.IsOpen = false;
+                        ShowIconOptions(anchor, app.Path);
+                    };
+                }
                 button.Click += async (_, _) =>
                 {
                     popup.IsOpen = false;
@@ -245,7 +255,7 @@ namespace NexusDock.Views
                 }
                 button.Loaded += async (_, _) =>
                 {
-                    try { logo.Source = await Task.Run(() => AppCatalog.GetIcon(app.Path, cell.Pixels * dpi.DpiScaleX > 48 || cell.ColumnSpan == 2)); }
+                    try { logo.Source = await Task.Run(() => AppCatalog.DockIcon(app.Path)); }
                     catch (Exception ex) { Log.Error("LiveDock icon", ex); }
                     if (logo.Source == null)
                     {

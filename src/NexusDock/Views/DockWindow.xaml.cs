@@ -70,6 +70,7 @@ namespace NexusDock.Views
         public DockWindow(Settings settings)
         {
             S = settings;
+            AppCatalog.ConfigureIcons(S);
             InitializeComponent();
             DataContext = VM;
             InitModules();
@@ -352,6 +353,7 @@ namespace NexusDock.Views
         public void ReplaceSettings(Settings s)
         {
             S = s;
+            AppCatalog.ConfigureIcons(S);
             SaveSettings();
             ApplySettings();
             RebuildTabs();
@@ -509,7 +511,7 @@ namespace NexusDock.Views
         {
             try
             {
-                var source = await Task.Run(() => AppCatalog.GetIcon(path, true));
+                var source = await Task.Run(() => AppCatalog.DockIcon(path));
                 if (source == null) return;
                 var image = new Image { Source = source, Width = slot.Width, Height = slot.Height };
                 RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
@@ -565,7 +567,7 @@ namespace NexusDock.Views
                 if (string.IsNullOrEmpty(entry.Name)) entry.Name = AppCatalog.DisplayName(entry.Path);
                 var item = new AppItemVM(entry, AppCatalog.ResolveTarget(entry.Path)) { Slot = slot++ };
                 VM.Apps.Add(item);
-                Task.Run(() => AppCatalog.GetIcon(entry.Path)).ContinueWith(t =>
+                Task.Run(() => AppCatalog.DockIcon(entry.Path)).ContinueWith(t =>
                 {
                     if (t.Result != null) item.Icon = t.Result;
                 }, TaskScheduler.FromCurrentSynchronizationContext());
@@ -702,7 +704,7 @@ namespace NexusDock.Views
                 if (missing.Count == 0) return;
                 foreach (var a in missing)
                 {
-                    var img = await Task.Run(() => AppCatalog.GetIcon(a.Path));
+                    var img = await Task.Run(() => AppCatalog.DockIcon(a.Path));
                     if (img != null) a.Icon = img;
                 }
                 Log.Info($"Icon retry: {missing.Count(a => a.Icon == null)} of {missing.Count} still missing");
@@ -858,6 +860,7 @@ namespace NexusDock.Views
             Item("", "Create LiveDock…", () => AddToDock(new[] { app.Entry }, createOnly: true), indent: 14);
             if (!Targets.IsSpecial(app.Path))
                 Item("", "Open file location", () => AppCatalog.OpenFileLocation(app.Path));
+            Item("", "Icon options…", () => ShowIconOptions(target, app.Path));
             Item("", "Remove from dock", () => RemoveFromCurrent(app));
 
             var uninstall = UninstallService.Find(app.Path);
@@ -1654,13 +1657,13 @@ namespace NexusDock.Views
                         VM.RunningApps.Add(vm);
                         if (vm.Icon == null)
                         {
-                            var img = await Task.Run(() => AppCatalog.GetIcon(a.ExePath));
+                            var img = await Task.Run(() => AppCatalog.DockIcon(a.ExePath));
                             vm.Icon = img;
                         }
                     }
                 }
                 foreach (var vm in VM.RunningApps.Where(v => v.Icon == null).ToList())
-                    vm.Icon = await Task.Run(() => AppCatalog.GetIcon(vm.App.ExePath));
+                    vm.Icon = await Task.Run(() => AppCatalog.DockIcon(vm.App.ExePath));
                 VM.RunningVisibility = list.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             }
             catch (Exception ex) { Log.Error("Running apps", ex); }
@@ -1693,6 +1696,8 @@ namespace NexusDock.Views
                 stack.Children.Add(b);
             }
             Item("\uE768", "Open", () => RunningAppsService.Open(app));
+            if (!string.IsNullOrEmpty(app.ExePath) && parent == null)
+                Item("", "Icon options…", () => ShowIconOptions(target, app.ExePath));
             AppEntry RunningEntry() => new AppEntry { Path = RunningAppsService.PinPath(app), Name = app.Name };
             Item("\uE718", "Pin to the dock…", () => AddToDock(new[] { RunningEntry() }));
             Item("\uE710", "Create LiveDock…", () => AddToDock(new[] { RunningEntry() }, createOnly: true));

@@ -220,3 +220,36 @@ foreach (int side in new[] { 32, 48, 256 })
 }
 Check(!IconPixels.IsLightStencil(Enumerable.Repeat((byte)255, 32*32*4).ToArray()));
 Console.WriteLine("Icon edge and full-color exclusion checks passed.");
+
+{
+    var defaults = new Settings();
+    Check(defaults.EnhanceIcons && defaults.TraceIcons && defaults.IconChoices.Count==0);
+    const int side=24;
+    var ring=new byte[side*side*4];
+    for (int y=2;y<22;y++)
+    for (int x=2;x<22;x++)
+    {
+        if (x>=8 && x<16 && y>=8 && y<16) continue;
+        int i=(y*side+x)*4;
+        ring[i]=200; ring[i+1]=120; ring[i+2]=30; ring[i+3]=255;
+    }
+    Check(IconQuality.Ink(ring,out var rgb) && rgb.R==30 && rgb.G==120 && rgb.B==200);
+    var outlines=IconQuality.Trace(ring,side);
+    Check(outlines.Count==2 && outlines.Sum(loop=>loop.Count)==112);
+    Check(outlines.SelectMany(loop=>loop).All(pt=>pt.X>=2 && pt.Y>=2 && pt.X<=22 && pt.Y<=22));
+    ring[(side*3+4)*4]=0;
+    Check(!IconQuality.Ink(ring,out _));
+    Check(!IconQuality.Ink(new byte[side*side*4],out _));
+    var up=IconPixels.Enlarge(ring,side,96);
+    Check(IconQuality.Sharpen(up,96,0).SequenceEqual(up));
+    var enhanced=IconQuality.Sharpen(up,96,100);
+    Check(!enhanced.SequenceEqual(up));
+    Check(enhanced.Select((v,i)=>v<=enhanced[i/4*4+3]).All(value=>value));
+    var solid=Enumerable.Repeat((byte)255,side*side*4).ToArray();
+    Check(!IconQuality.Ink(solid,out _));
+    Check(IconQuality.Sharpen(solid,side,100).SequenceEqual(solid));
+    defaults.IconChoices["game.exe"]="";
+    var roundTripIcons=System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(defaults));
+    Check(roundTripIcons.IconChoices["game.exe"]=="");
+}
+Console.WriteLine("Automatic tracing, holes, color, strength, transparency and icon preference checks passed.");

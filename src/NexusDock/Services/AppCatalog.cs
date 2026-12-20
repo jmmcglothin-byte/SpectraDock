@@ -15,7 +15,7 @@ using NexusDock.Interop;
 namespace NexusDock.Services
 {
     /// <summary>Icons, shortcuts, launching, focusing, running detection, usage seeding and recent files.</summary>
-    public static class AppCatalog
+    public static partial class AppCatalog
     {
         // Keep hot icons resident. Eviction only drops the cache reference, never a displayed icon.
         private const int IconLimit = 256;
@@ -132,7 +132,7 @@ namespace NexusDock.Services
                 foreach (var job in IconQueue.GetConsumingEnumerable())
                 {
                     ImageSource img = null;
-                    try { img = VectorIcon(job.path) ?? (job.large ? LoadLarge(job.path) : LoadIconBest(job.path)); } catch (Exception ex) { Log.Error("Icon worker", ex); }
+                    try { img = job.large ? LoadLarge(job.path) : LoadIconBest(job.path); } catch (Exception ex) { Log.Error("Icon worker", ex); }
                     job.tcs.TrySetResult(img);
                 }
             }) { IsBackground = true, Name = "IconLoader" };
@@ -161,7 +161,6 @@ namespace NexusDock.Services
                 var special = Targets.IsStore(path) ? Targets.StoreIcon(path) : Targets.WebIcon(path);
                 if (special != null)
                 {
-                    if (large && special is BitmapSource bmp) special = Enhance(bmp);
                     Remember(key, special);
                     return special;
                 }
@@ -218,36 +217,13 @@ namespace NexusDock.Services
         private static ImageSource LoadLarge(string path)
         {
             var ico = ShortcutArtwork(path);
-            if (ico != null && ico.PixelWidth >= 192) return Enhance(ico);
+            if (ico != null && ico.PixelWidth >= 192) return ico;
             var big = LoadIcon(path, out bool generic, true) as BitmapSource;
             if (ico != null && (generic || big == null || ico.PixelWidth >= big.PixelWidth)) { big = ico; generic = false; }
-            if (big != null && !generic && big.PixelWidth >= 96) return Enhance(big);
+            if (big != null && !generic && big.PixelWidth >= 96) return big;
             var normal = LoadIconBest(path) as BitmapSource;
             var best = !generic && big != null && (normal == null || big.PixelWidth > normal.PixelWidth) ? big : normal;
-            return best == null ? null : Enhance(best);
-        }
-
-        private static BitmapSource Enhance(BitmapSource source)
-        {
-            int size = source.PixelWidth;
-            if (size > 256 || size != source.PixelHeight || size <= 0) return source;
-            try
-            {
-                var data = new byte[size * size * 4];
-                new FormatConvertedBitmap(source, PixelFormats.Pbgra32, null, 0).CopyPixels(data, size * 4, 0);
-                // A 256 px shell bitmap can itself contain a blurred, upsampled logo.
-                // Reconstruct only stencil-like marks, and leave detailed artwork alone.
-                bool stencil = IconPixels.IsLightStencil(data);
-                if (!stencil && size >= 160) return source;
-                int target = stencil ? 320 : Math.Min(256, size * 4);
-                var pixels = stencil ? IconPixels.RenderStencil(data, size, target)
-                    : IconPixels.Enlarge(data, size, target);
-                var output = BitmapSource.Create(target, target, 96, 96, PixelFormats.Pbgra32, null,
-                    pixels, target * 4);
-                output.Freeze();
-                return output;
-            }
-            catch (Exception ex) { Log.Error("Icon scaling", ex); return source; }
+            return best;
         }
 
         private static BitmapSource TrimShellCanvas(BitmapSource src)
