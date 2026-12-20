@@ -55,6 +55,10 @@ internal sealed class DeferredUpdates
     internal void GameStarted() { if (AfterGame) Earliest = null; }
     internal void GameEnded(DateTimeOffset now) { if (AfterGame) Earliest = now.AddMinutes(2); }
     internal void Cancel() => Schedule(Array.Empty<PackageOffer>(), false);
+    internal void StopRemaining(PackageOffer[] jobs, int current)
+    {
+        foreach (var item in jobs.Skip(current + 1)) Attempted.Add(item.Key);
+    }
     internal void Reset() { Cancel(); Automatic.Clear(); Attempted.Clear(); }
     internal PackageOffer[] Ready(PackageOffer[] eligible, DateTimeOffset now, bool idle, bool gaming, bool networkAllowed)
     {

@@ -14,6 +14,7 @@ public partial class DockWindow
     private PackageSnapshot _packages;
     private bool _packageChecking, _installingApps, _stopAfterCurrent;
     private int _appStep, _appTotal;
+    private PackageOffer[] _runningJobs = Array.Empty<PackageOffer>();
     private string _appProgress;
     private readonly List<string> _appResults = new();
     private readonly HashSet<string> _pickedPackages = new(StringComparer.OrdinalIgnoreCase);
@@ -35,7 +36,7 @@ public partial class DockWindow
             if (!WantsApps) return;
             _pickingConfirmation = null;
             _packages = found;
-            if (found.Problem == null && _later.Approved.Except(EligibleApps).Any())
+            if ((found.Problem == null || found.Items.Length > 0) && _later.Approved.Except(EligibleApps).Any())
             {
                 _later.Cancel();
                 RecordNotice("Applications", "Scheduled versions changed or disappeared. Review the available updates again.");
@@ -53,6 +54,7 @@ public partial class DockWindow
         _later.Cancel();
         _installingApps = true;
         _stopAfterCurrent = false;
+        _runningJobs = jobs;
         _appTotal = jobs.Length;
         _appStep = 0;
         _appResults.Clear();
@@ -81,7 +83,7 @@ public partial class DockWindow
                     if (code == 0)
                     {
                         _pickedPackages.Remove(item.Key);
-                        _appResults.Add(item.Name + " · Updated");
+                        _appResults.Add($"{item.Name} · Updated to {item.Available}");
                     }
                     else _appResults.Add($"{item.Name} · WinGet returned 0x{code:X8}. Review in WinGet.");
                 }
@@ -90,18 +92,19 @@ public partial class DockWindow
                     Log.Error("WinGet upgrade", ex);
                     _appResults.Add(item.Name + " · Couldn't start the update");
                 }
-                RecordNotice("Applications", _appResults.Last());
+                RecordNotice("Install", _appResults.Last());
                 _appStep++;
             });
             summary = $"WinGet finished {_appStep} of {_appTotal} attempts. Review results in Update Center.";
             if (_appStep < _appTotal)
             {
                 _appResults.Add($"{_appTotal - _appStep} skipped. Review the remaining updates when ready.");
-                RecordNotice("Applications", _appResults.Last());
+                RecordNotice("Install", _appResults.Last());
             }
         }
         finally
         {
+            _runningJobs = Array.Empty<PackageOffer>();
             _installingApps = false;
             _pickingConfirmation = null;
             UpdateCenterChanged();
@@ -110,7 +113,11 @@ public partial class DockWindow
         {
             if (_refreshWindowsPopup == null && S.WindowsUpdateAlerts && S.WindowsUpdateReminder == null)
                 Notify(summary);
-            await ReadApplications();
+            if (!deferred || !S.DeferMeteredUpdates || await Task.Run(Unmetered))
+            {
+                if (!_game.Active && !_windowsStopped) await ReadApplications();
+            }
+            else _windowsDue = DateTimeOffset.UtcNow;
         }
         else _windowsDue = DateTimeOffset.UtcNow;
         ScheduleWindowsCheck();
@@ -158,7 +165,12 @@ public partial class DockWindow
                 IsIndeterminate = _appTotal == 1, Foreground = Frozen(_primary) });
             if (_appStep + 1 < _appTotal)
                 ActionButton(panel, _stopAfterCurrent ? "Stopping after this app" : "Stop after current app",
-                    () => { _stopAfterCurrent = true; _later.Automatic.Clear(); Refresh(); }, !_stopAfterCurrent);
+                    () =>
+                    {
+                        _stopAfterCurrent = true;
+                        _later.StopRemaining(_runningJobs, _appStep);
+                        Refresh();
+                    }, !_stopAfterCurrent);
             Note("An installer may ask for permission. Closing this panel keeps the approved queue running.");
         }
         else if (_pickingConfirmation is { } queue)
@@ -172,9 +184,9 @@ public partial class DockWindow
             ActionButton(confirm, "Update now", () => _ = InstallApps(queue), !_game.Active);
             ActionButton(confirm, "When idle", () => PlanApps(queue, false));
             ActionButton(confirm, "After Game Mode", () => PlanApps(queue, true), S.GameModeEnabled);
-            Note("Choose a button to approve these versions. Scheduling replaces any existing plan. Close this panel to let it start. Plans expire when SpectraDock exits.");
+            Note("Update now or schedule to approve these versions. Either replaces an existing plan. Close this panel to let scheduled installs start. Plans expire when SpectraDock exits.");
             Note("Idle means five minutes without input. After Game Mode waits two minutes after full screen ends, including Alt+Tab. It does not detect whether the game has quit.");
-            if (!S.GameModeEnabled) Note("Enable Game Mode to schedule after full screen.");
+            if (!S.GameModeEnabled) Note("Enable Gaming → Full-screen detection to schedule after Game Mode.");
             return;
         }
         else
@@ -184,7 +196,9 @@ public partial class DockWindow
             {
                 Note(_later.AfterGame ? "Scheduled · After Game Mode" : "Scheduled · When idle", Ui.Text);
                 foreach (var job in _later.Approved) Note($"{job.Name} → {job.Available}");
-                Note("Close Update Center to allow scheduled installations.");
+                Note(_packages?.Problem != null && _packages.Items.Length == 0
+                    ? "Plan paused. Refresh WinGet to verify the approved versions."
+                    : "Close Update Center to allow scheduled installations.");
                 ActionButton(panel, "Cancel plan", () => { _later.Cancel(); ScheduleWindowsCheck(); Refresh(); });
             }
             if (_later.Automatic.Count > 0)

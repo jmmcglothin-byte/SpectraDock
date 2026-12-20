@@ -68,7 +68,7 @@ public partial class DockWindow
     private bool HasWindowsSource => S.CheckWindows || S.CheckDrivers;
     private bool WantsWindows => _windowsEnabled && HasWindowsSource;
     private bool HasSources => WantsStore || WantsApps || WantsWindows || S.AutoUpdateCheck;
-    private bool AnyBusy => _storeChecking || _installingApps || _packageChecking || _windowsBusy || _dockChecking;
+    private bool AnyBusy => _storeChecking || _installingApps || _packageChecking || _windowsBusy || _dockChecking || _readingDetails;
     private UpdateSummary Summary()
     {
         var ids = new System.Collections.Generic.List<string>();
@@ -286,8 +286,12 @@ public partial class DockWindow
         bool grouped = S.Panels.Any(p => p.Modules.Contains(ModuleIds.Updates) && p.Modules.Count > 1);
         bool hide = unread == 0 && _later.Approved.Length == 0 && S.WindowsUpdateOnlyPending && !status.Pending && !status.Incomplete && !AnyBusy &&
                     !_editMode && _refreshWindowsPopup == null && grouped;
-        ModUpdates.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
-        UpdateSeparators();
+        var visibility = hide ? Visibility.Collapsed : Visibility.Visible;
+        if (ModUpdates.Visibility != visibility)
+        {
+            ModUpdates.Visibility = visibility;
+            UpdateSeparators();
+        }
     }
 
     private void OpenWindowsPage(string page)
@@ -325,6 +329,7 @@ public partial class DockWindow
 
         string expanded = _openActivity ? "Notifications" : _installingApps ? "Applications" : "";
         _openActivity = false;
+        _installsOnly = false;
         void Draw()
         {
             panel.Children.Clear();
@@ -504,6 +509,10 @@ public partial class DockWindow
         Draw();
         popup.IsOpen = true;
         AnimatePanel(shell, side);
-        if (!S.DeferMeteredUpdates && !_game.Active && HasSources && !_scanActive && !AnyBusy && ((WantsStore && _store == null) || (WantsWindows && _windowsStatus == null) || (WantsApps && _packages == null) || (S.AutoUpdateCheck && _dockChecked == null))) _ = ScanCenter(false);
+        if (!_game.Active && HasSources && !_scanActive && !AnyBusy && ((WantsStore && _store == null) || (WantsWindows && _windowsStatus == null) || (WantsApps && _packages == null) || (S.AutoUpdateCheck && _dockChecked == null)))
+        {
+            _windowsDue = DateTimeOffset.UtcNow;
+            ScheduleWindowsCheck();
+        }
     }
 }

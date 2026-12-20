@@ -14,7 +14,7 @@ public partial class DockWindow
     private DateTimeOffset _nextAttempt, _retryNetwork;
     private bool _networkPaused, _dispatching;
     private bool HasDeferred => WantsApps && (_later.Approved.Length > 0
-        ? !_later.AfterGame || _later.Earliest.HasValue
+        ? (!_later.AfterGame || _later.Earliest.HasValue) && !_later.Approved.Except(EligibleApps).Any()
         : _later.Automatic.Count > 0 && EligibleApps.Any(i => _later.Automatic.Contains(i.Id) && !_later.Attempted.Contains(i.Key)));
 
     [StructLayout(LayoutKind.Sequential)]
@@ -62,6 +62,7 @@ public partial class DockWindow
             }
             if (!HasSources || _readingDetails || _scanActive || _installingApps || _packageChecking || _storeChecking) return;
             bool scan = _windowsDue <= now || (S.WindowsUpdateAlerts && S.WindowsUpdateReminder <= now);
+            if (_retryNetwork > now) return;
             if (!scan && !(HasDeferred && _nextAttempt <= now)) return;
             if (S.DeferMeteredUpdates && !await Task.Run(Unmetered))
             {
@@ -73,6 +74,7 @@ public partial class DockWindow
             _networkPaused = false;
             _retryNetwork = default;
             if (_game.Active || _windowsStopped || _installingApps || _packageChecking || _storeChecking || _scanActive || _readingDetails) return;
+            if (scan && _pickingConfirmation != null) { _retryNetwork = DateTimeOffset.UtcNow.AddMinutes(1); return; }
             if (scan) await ScanCenter(false);
             _nextAttempt = DateTimeOffset.UtcNow.AddMinutes(1);
             if (!HasDeferred || AnyBusy || _game.Active || _windowsStopped || _readingDetails) return;

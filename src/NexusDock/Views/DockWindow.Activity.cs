@@ -26,12 +26,12 @@ public partial class DockWindow
         }
     });
 
-    private bool _openActivity;
+    private bool _openActivity, _installsOnly;
     private string _lastReport;
     private void RecordReport()
     {
         var state = Summary();
-        if (state.Signature == _lastReport || !_windowsEnabled) return;
+        if (state.Signature == _lastReport || !_windowsEnabled || !S.WindowsUpdateAlerts) return;
         _lastReport = state.Signature;
         var now = DateTimeOffset.Now;
         void Add(string category, string text) => _activity.Add(category, text, now);
@@ -58,19 +58,23 @@ public partial class DockWindow
         }
         var bar = new WrapPanel();
         panel.Children.Add(bar);
-        if (_activity.Items.Count > 0)
+        var entries = _activity.Items.Where(i => !_installsOnly || i.Category == "Install").ToList();
+        ButtonIn(bar, _installsOnly ? "All notifications" : "Install history", () => { _installsOnly = !_installsOnly; Redraw(); });
+        if (entries.Count > 0)
         {
-            ButtonIn(bar, "Mark all read", () => { foreach (var n in _activity.Items) n.Seen = true; Redraw(); });
-            ButtonIn(bar, "Clear history", () => { _activity.Clear(); Redraw(); });
+            ButtonIn(bar, "Mark shown read", () => { foreach (var n in entries) n.Seen = true; Redraw(); });
+            ButtonIn(bar, "Clear shown", () => { foreach (var n in entries) _activity.Dismiss(n); Redraw(); });
         }
-        var hint = LiveText("Last 60 notices this session. Clearing also cancels snoozed notices.", 12, Ui.Dim);
+        var hint = LiveText(_installsOnly
+            ? "WinGet results from this session. For Windows history, expand Windows below."
+            : "Last 60 notices this session. Clearing also cancels snoozed notices.", 12, Ui.Dim);
         hint.TextWrapping = TextWrapping.Wrap;
         panel.Children.Add(hint);
-        foreach (var n in _activity.Items.OrderBy(i => i.SnoozedUntil.HasValue))
+        foreach (var n in entries.OrderBy(i => i.SnoozedUntil.HasValue))
         {
             var accent = n.Category switch
             {
-                "Applications" => Brushes.Turquoise, "Windows" or "Drivers" or "Microsoft Store" => Brushes.DeepSkyBlue,
+                "Applications" or "Install" => Brushes.Turquoise, "Windows" or "Drivers" or "Microsoft Store" => Brushes.DeepSkyBlue,
                 "Restart" => Brushes.Orange, "Alert" => Brushes.Salmon, "Downloads" => Brushes.LightGreen,
                 _ => Brushes.Plum
             };

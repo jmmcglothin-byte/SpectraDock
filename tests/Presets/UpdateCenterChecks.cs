@@ -150,6 +150,11 @@ internal static class UpdateCenterChecks
         plans.Cancel();
         plans.Automatic.Add(app.Id);
         Require(plans.Ready(jobs, now, true, false, true).Single() == app);
+        var other = new PackageOffer("Second", "Example.Second", "1", "2");
+        plans.Automatic.Add(other.Id);
+        plans.StopRemaining(new[] { app, other }, 0);
+        Require(plans.Ready(new[] { app, other }, now, true, false, true).Single() == app);
+        Require(plans.Automatic.Count == 2);
         plans.Attempted.Add(app.Key);
         Require(plans.Ready(jobs, now, true, false, true).Length == 0);
         Require(plans.Ready(next, now, true, false, true).Single() == next[0]);
