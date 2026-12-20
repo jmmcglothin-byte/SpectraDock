@@ -287,3 +287,26 @@ Console.WriteLine("Automatic tracing, holes, color, strength, transparency and i
     Check(dock.CreateMiniDock(new AppEntry { Path=icon.Path })==null);
 }
 Console.WriteLine("Independent app and bookmark mini docks, list copying and persistence passed.");
+
+{
+    var prefs = Settings.CreateDefault();
+    Check(prefs.AnimateMiniDockGifs);
+    var firstLauncher = new AppEntry { Path = "shared.exe", Name = "Shared" };
+    var secondLauncher = new AppEntry { Path = firstLauncher.Path, Name = "Shared" };
+    prefs.Lists[0].Apps.Add(firstLauncher);
+    prefs.Lists[1].Apps.Add(secondLauncher);
+    var firstPanel = prefs.CreateMiniDock(firstLauncher);
+    var secondPanel = prefs.CreateMiniDock(secondLauncher);
+    firstPanel.LauncherIconPath = "gaming.gif";
+    secondPanel.LauncherIconPath = "work.png";
+    prefs.AnimateMiniDockGifs = false;
+    var loadedPrefs = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(prefs));
+    var loadedFirst = loadedPrefs.Lists[0].Apps[0].MiniDock;
+    var loadedSecond = loadedPrefs.Lists[1].Apps[0].MiniDock;
+    Check(!loadedPrefs.AnimateMiniDockGifs && loadedFirst.LauncherIconPath=="gaming.gif");
+    Check(loadedSecond.LauncherIconPath=="work.png" && loadedPrefs.IconChoices.Count==0);
+    loadedFirst.LauncherIconPath = "";
+    Check(loadedSecond.LauncherIconPath=="work.png" && loadedFirst.Primary().Path=="shared.exe");
+    Check(System.Text.Json.JsonSerializer.Deserialize<AppList>("{}").LauncherIconPath=="");
+}
+Console.WriteLine("Independent mini dock icon settings and backward-compatible defaults passed.");

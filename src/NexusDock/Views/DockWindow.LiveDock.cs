@@ -155,8 +155,7 @@ namespace NexusDock.Views
             void Edit()
             {
                 popup.IsOpen = false;
-                OpenSettings();
-                _settingsWindow.EditGroup(group.Id);
+                OpenMiniSettings(group);
             }
 
             var header = new DockPanel();

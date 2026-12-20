@@ -104,7 +104,7 @@ namespace NexusDock.Views
                 SelectAppsList(destination.Id);
             }
             RebuildTabs();
-            _settingsWindow?.EditGroup(destination.Id);
+            _settingsWindow?.RefreshGroup(destination);
         }
 
         internal void EditMiniDock(AppEntry owner, AppList template = null)
@@ -113,8 +113,7 @@ namespace NexusDock.Views
             if (mini == null) return;
             SaveSettings();
             RebuildApps();
-            OpenSettings("Apps");
-            _settingsWindow.EditGroup(mini.Id);
+            OpenMiniSettings(mini);
         }
     }
 }

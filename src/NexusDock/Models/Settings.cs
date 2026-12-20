@@ -27,6 +27,7 @@ namespace NexusDock.Models
         public string Id { get; set; } = System.Guid.NewGuid().ToString("N");
         public string Name { get; set; } = "New list";
         public string Glyph { get; set; } = "";
+        public string LauncherIconPath { get; set; } = "";
         public bool HighlightPrimary { get; set; } = true;
         public bool UseGlobalIconScale { get; set; } = true;
         // Null until the first override, so unlocking starts at the current global size.
@@ -163,6 +164,7 @@ namespace NexusDock.Models
         public bool GaugesOnMainDock() => Panels.Exists(p => p.IsMain && p.Modules.Contains(ModuleIds.Gauges));
         public int GaugeDiameter() => GaugesOnMainDock()
             ? Math.Clamp(MainGaugeSize, MinGaugeSize, MaxGaugeSize) : DefaultGaugeSize;
+        public bool AnimateMiniDockGifs { get; set; } = true;
         public int PopoutIconScale { get; set; } = 100;
         public int LiveDockIconSize { get; set; } = 24;
         public bool MatchPinnedIconSize { get; set; }

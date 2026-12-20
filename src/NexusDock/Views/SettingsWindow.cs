@@ -28,7 +28,12 @@ namespace NexusDock.Views
         private static readonly string[] GlyphChoices =
             { "", "", "", "", "", "", "", "", "", "" };
 
-        public SettingsWindow(DockWindow dock)
+        private readonly ScrollViewer _navScroll;
+        private readonly ColumnDefinition _navColumn;
+        private AppList _localDock;
+        internal bool IsMiniEditor => _localDock != null;
+
+        public SettingsWindow(DockWindow dock, AppList mini = null)
         {
             _dock = dock;
             Title = "SpectraDock settings · " + Log.BuildLabel;
@@ -45,10 +50,11 @@ namespace NexusDock.Views
             Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/NexusDock.ico"));
             // Sidebar of pages (one per module and topic) + the selected page.
             var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 200, MaxWidth = 300 });
+            _navColumn = new ColumnDefinition { Width = GridLength.Auto, MinWidth = 200, MaxWidth = 300 };
+            grid.ColumnDefinitions.Add(_navColumn);
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             _nav = new StackPanel { Margin = new Thickness(10, 14, 6, 14) };
-            var navScroll = new ScrollViewer
+            _navScroll = new ScrollViewer
             {
                 Content = _nav,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -58,11 +64,11 @@ namespace NexusDock.Views
             Grid.SetColumn(pageScroll, 1);
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition());
-            Grid.SetRowSpan(navScroll, 2);
+            Grid.SetRowSpan(_navScroll, 2);
             Grid.SetRow(pageScroll, 1);
             Grid.SetColumn(_preview, 1);
             grid.Children.Add(_preview);
-            grid.Children.Add(navScroll);
+            grid.Children.Add(_navScroll);
             grid.Children.Add(pageScroll);
             Content = grid;
             SourceInitialized += OnSourceInitialized;
@@ -72,7 +78,8 @@ namespace NexusDock.Views
                 if (_rules != RuleState() && !IsKeyboardFocusWithinEditor() && Mouse.LeftButton == MouseButtonState.Released) Rebuild();
                 RefreshStatus();
             };
-            Build();
+            if (mini != null) ShowMini(mini);
+            else Build();
             _statusTimer.Start();
         }
 
@@ -120,6 +127,7 @@ namespace NexusDock.Views
             ("Studio", "Themes & presets", "\uE771"),
             ("Appearance", "Appearance", "\uE790"),
             ("#", "Behavior", ""),
+            ("MiniDocks", "Mini docks", "\uE8FD"),
             ("Apps", "Apps & lists", "\uE71D"),
             ("Tools", "Tools & launch", "\uE90F"),
             ("Gauges", "Gauges & alerts", "\uE9D9"),
@@ -133,6 +141,14 @@ namespace NexusDock.Views
         /// <summary>Jumps to a page (by its key in the sidebar list).</summary>
         public void ShowPage(string key, string groupId = null)
         {
+            if (_localDock != null)
+            {
+                _localDock = null;
+                _navColumn.MinWidth = 200;
+                _navColumn.Width = GridLength.Auto;
+                _navScroll.Visibility = Visibility.Visible;
+                Title = "SpectraDock settings · " + Log.BuildLabel;
+            }
             key = key switch
             {
                 "Taskbar" => "Layout",
@@ -156,7 +172,7 @@ namespace NexusDock.Views
         private string RuleState() => _page switch
         {
             "Appearance" or "Gauges" => $"{S.SignalRgbEnabled && _dock.SignalRgbStreaming}/{S.GaugesOnMainDock()}/{S.HiddenModules.Count}/{string.Join(",", S.HiddenModules)}",
-            "Modules" or "Layout" or "Apps" or "Tools" => string.Join("|", S.Panels.Select(p => p.Id + string.Join(",", p.Modules))) + SystemParameters.ClientAreaAnimation,
+            "Modules" or "Layout" or "Apps" or "MiniDocks" or "LocalMini" or "Tools" => string.Join("|", S.Panels.Select(p => p.Id + string.Join(",", p.Modules))) + SystemParameters.ClientAreaAnimation,
             _ => ""
         };
 
@@ -165,6 +181,23 @@ namespace NexusDock.Views
             _rules = RuleState();
             _sharedScene = null;
             _sensorStatus = _srgbStatus = null;
+            if (_localDock != null)
+            {
+                _preview.Child = null;
+                _preview.Visibility = Visibility.Collapsed;
+                _nav.Children.Clear();
+                Title = _localDock.Name + " · Mini dock settings";
+                var header = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+                var global = Ui.Button("Global mini dock settings…");
+                global.Click += (_, _) => ShowPage("MiniDocks");
+                DockPanel.SetDock(global, Dock.Right);
+                header.Children.Add(global);
+                header.Children.Add(new TextBlock { Text = "Mini dock settings", FontSize = 22,
+                    FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+                _root.Children.Add(header);
+                ListEditor(_localDock);
+                return;
+            }
             BuildNav();
             Preview();
             if (_page != "Welcome") { _step = 0; _draft = null; }
@@ -176,6 +209,7 @@ namespace NexusDock.Views
                 case "Layout": PageLayout(); break;
                 case "Appearance": PageAppearance(); break;
                 case "Gauges": PageGauges(); break;
+                case "MiniDocks": PageMiniDocks(); break;
                 case "Apps": PageApps(); break;
                 case "Modules": PageModules(); break;
                 case "Tools": PageTools(); break;
@@ -593,14 +627,60 @@ namespace NexusDock.Views
             }
         }
 
+        internal void ShowMini(AppList group)
+        {
+            if (!S.Lists.Any(l => l.Apps.Any(a => a.MiniDock == group))) return;
+            _localDock = group;
+            _editingGroup = null;
+            _page = "LocalMini";
+            _navScroll.Visibility = Visibility.Collapsed;
+            _navColumn.MinWidth = 0;
+            _navColumn.Width = new GridLength(0);
+            _root.Children.Clear();
+            Build();
+            (Content as Grid)?.Children.OfType<ScrollViewer>().LastOrDefault()?.ScrollToTop();
+        }
+
+        internal void RefreshGroup(AppList group)
+        {
+            if (_localDock == group || _editingGroup == group.Id || _page == "MiniDocks") Rebuild();
+        }
+
+        private void PageMiniDocks()
+        {
+            Section("Mini docks");
+            SubSection("Global settings");
+            Locked(PopoutScaleRow(), !VisibleModule(ModuleIds.Apps), "Show Apps in Modules to open mini docks.");
+            Hint("This scale applies to mini docks using global sizing. Change it for one mini dock with its gear.");
+            Locked(Toggle("Animate GIF launcher icons", S.AnimateMiniDockGifs, value =>
+            {
+                S.AnimateMiniDockGifs = value;
+                _dock.SaveSettings();
+                _dock.RebuildApps();
+            }, "Turn off to show only the first frame. Playback pauses when the dock is hidden."),
+                !SystemParameters.ClientAreaAnimation, "Enable animation effects in Windows accessibility settings.");
+            SubSection("Your mini docks");
+            Hint("Choose a mini dock to change its launcher icon, apps, appearance or launch behavior.");
+            foreach (var parent in S.Lists)
+            foreach (var entry in parent.Apps.Where(a => a.MiniDock != null))
+            {
+                var edit = Ui.Button("Edit…");
+                System.Windows.Automation.AutomationProperties.SetName(edit, "Edit " + entry.MiniDock.Name);
+                edit.Click += (_, _) => ShowMini(entry.MiniDock);
+                LabeledRow(entry.MiniDock.Name, edit, parent.Name + "  ·  " + entry.Name);
+            }
+            if (!S.Lists.Any(l => l.Apps.Any(a => a.MiniDock != null)))
+                Hint("To create one, right-click a pinned app or bookmark in Apps and choose Create mini dock.");
+        }
+
         private void PageApps()
         {
             if (_editingGroup != null)
             {
-                var group = S.AllGroups().FirstOrDefault(l => l.Id == _editingGroup);
+                var group = S.Lists.FirstOrDefault(l => l.Id == _editingGroup);
                 if (group != null)
                 {
-                    Section(S.Lists.Contains(group) ? "List settings" : "Mini dock settings");
+                    Section("List settings");
                     Actions(("‹  All apps & lists", () => ShowPage("Apps")));
                     ListEditor(group);
                     return;
@@ -628,13 +708,6 @@ namespace NexusDock.Views
                 Changed(true);
                 EditGroup(created.Id);
             }), ("Manage modules", () => ShowPage("Modules")));
-            foreach (var parent in S.Lists)
-            foreach (var entry in parent.Apps.Where(a => a.MiniDock != null))
-            {
-                var editMini = Ui.Button("Edit mini dock…");
-                editMini.Click += (_, _) => EditGroup(entry.MiniDock.Id);
-                LabeledRow(entry.MiniDock.Name, editMini, parent.Name + "  ·  " + entry.Name);
-            }
             SubSection("Bookmarks");
             var installed = Bookmarks.Installed();
             Pills("Primary browser", new[] { Bookmarks.Auto, Bookmarks.Default }.Concat(installed.Keys).ToArray(),
@@ -642,12 +715,8 @@ namespace NexusDock.Views
             Hint("Automatic uses the first available browser in this order — Edge, Chrome, Brave, then Windows default. Right-click a bookmark for “Open as an app” or “Always open with…”");
             if (S.PrimaryBrowser != Bookmarks.Auto && S.PrimaryBrowser != Bookmarks.Default && !installed.ContainsKey(S.PrimaryBrowser))
                 Hint("Your saved primary browser is unavailable. Choose another browser above.");
-            SubSection("Mini docks");
             bool apps = VisibleModule(ModuleIds.Apps), running = VisibleModule(ModuleIds.Running);
             bool lists = apps || VisibleModule(ModuleIds.Tabs);
-            var scale = PopoutScaleRow();
-            Locked(scale, !apps, "Show Apps in Modules to open mini docks.");
-            Hint("Applies to popouts using global scaling. Use a popout’s gear to override its size or turn off primary highlighting.");
             SubSection("Pinned apps and list tabs");
             bool tabs = VisibleModule(ModuleIds.Tabs);
             Locked(SliderRow("Pinned icon size", 32, 64, S.IconSize, v => $"{v:0} px",
@@ -1280,6 +1349,7 @@ namespace NexusDock.Views
                 string next = name.Text.Trim();
                 if (next.Length == 0 || next == list.Name) { name.Text = list.Name; return; }
                 list.Name = next;
+                if (_localDock == list) Title = next + " · Mini dock settings";
                 _dock.SaveSettings();
                 _dock.RebuildTabs();
             }
@@ -1301,9 +1371,10 @@ namespace NexusDock.Views
                 if (S.ActiveList == list.Id) S.ActiveList = Settings.TopListId;
                 Changed(true);
                 _dock.SyncEffects();
-                ShowPage("Apps");
+                ShowPage(mini ? "MiniDocks" : "Apps");
             };
             stack.Children.Add(name);
+            if (mini) LauncherPicker(stack, list, owner);
 
             void Heading(string text) => stack.Children.Add(new TextBlock
             {
@@ -1496,16 +1567,16 @@ namespace NexusDock.Views
                 stack.Children.Add(Reason(string.IsNullOrWhiteSpace(S.NormalEffect)
                     ? "On exit, restore the previous scene when available."
                     : "Shared default on exit — " + S.NormalEffect));
-            var lighting = Ui.Button(S.SignalRgbEnabled ? "Edit shared scenes…" : "Open Appearance…");
-            lighting.HorizontalAlignment = HorizontalAlignment.Left;
-            lighting.Click += (_, _) =>
-            {
-                ShowPage("Appearance");
-                if (S.SignalRgbEnabled) Dispatcher.BeginInvoke(new Action(() => _sharedScene?.BringIntoView()), DispatcherPriority.Loaded);
-            };
-            stack.Children.Add(lighting);
             if (!mini)
             {
+                var lighting = Ui.Button(S.SignalRgbEnabled ? "Edit shared scenes…" : "Open Appearance…");
+                lighting.HorizontalAlignment = HorizontalAlignment.Left;
+                lighting.Click += (_, _) =>
+                {
+                    ShowPage("Appearance");
+                    if (S.SignalRgbEnabled) Dispatcher.BeginInvoke(new Action(() => _sharedScene?.BringIntoView()), DispatcherPriority.Loaded);
+                };
+                stack.Children.Add(lighting);
                 var icons = new Expander { Header = "List tab icon and colors", Foreground = Ui.Text,
                     Margin = new Thickness(0, 12, 0, 0), IsExpanded = _iconExpanded };
                 if (_iconExpanded) icons.Content = IconPicker(list);

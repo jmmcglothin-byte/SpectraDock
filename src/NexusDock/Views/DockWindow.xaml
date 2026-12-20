@@ -149,7 +149,7 @@
                                 <Border x:Name="Tile" Margin="6,4,6,8" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" VerticalAlignment="Top"
                                         Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CornerRadius="{Binding DataContext.IconCorner, RelativeSource={RelativeSource AncestorType=Window}}">
-                                    <Image Source="{Binding Icon}" Margin="5" RenderOptions.BitmapScalingMode="HighQuality" />
+                                    <c:MiniDockImage Fallback="{Binding Icon}" Loaded="Launcher_Loaded" Margin="5" RenderOptions.BitmapScalingMode="HighQuality" />
                                 </Border>
                                 <Border x:Name="MiniBadge" HorizontalAlignment="Right" VerticalAlignment="Top"
                                         Margin="0,1,3,0" Background="#EE10232A" CornerRadius="4" Padding="2" IsHitTestVisible="False">

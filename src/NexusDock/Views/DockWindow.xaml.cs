@@ -558,6 +558,12 @@ namespace NexusDock.Views
             return S.Lists.FirstOrDefault(l => l.Id == listId)?.Apps ?? new List<AppEntry>();
         }
 
+        private async void Launcher_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is Controls.MiniDockImage image && image.DataContext is AppItemVM item)
+                await image.DisplayAsync(item.Entry.MiniDock?.LauncherIconPath, S.AnimateMiniDockGifs);
+        }
+
         public void RebuildApps()
         {
             VM.Apps.Clear();
@@ -1475,15 +1481,21 @@ namespace NexusDock.Views
 
         public void OpenSettings() => OpenSettings(null);
 
-        public void OpenSettings(string page)
+        public void OpenSettings(string page) => ShowSettings(page, null);
+
+        internal void OpenMiniSettings(AppList group) => ShowSettings(null, group);
+
+        private void ShowSettings(string page, AppList mini)
         {
             if (_settingsWindow != null && _settingsWindow.IsLoaded)
             {
-                if (page != null) _settingsWindow.ShowPage(page);
+                if (mini != null) _settingsWindow.ShowMini(mini);
+                else if (page != null || _settingsWindow.IsMiniEditor) _settingsWindow.ShowPage(page ?? "Layout");
+                if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
                 _settingsWindow.Activate();
                 return;
             }
-            _settingsWindow = new SettingsWindow(this);
+            _settingsWindow = new SettingsWindow(this, mini);
             if (page != null) _settingsWindow.ShowPage(page);
             _settingsWindow.Closed += (s, e) => _settingsWindow = null; // let the closed window's memory go
             _settingsWindow.Show();
