@@ -98,33 +98,6 @@ namespace NexusDock.Services
         private static readonly System.Collections.Concurrent.BlockingCollection<(string path, bool large, System.Threading.Tasks.TaskCompletionSource<ImageSource> tcs)> IconQueue = new();
         private static int _genericIndex = -2;
 
-        private static readonly Lazy<ImageSource> PredecessorMark = new(() =>
-        {
-            var drawing = new DrawingGroup();
-            using (var dc = drawing.Open())
-            {
-                // Keep the same transparent margins at every size and DPI.
-                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 144, 144));
-                dc.DrawGeometry(Brushes.White, null, Geometry.Parse("F0 " + PredecessorIcon.Emblem));
-            }
-            var image = new DrawingImage(drawing);
-            image.Freeze();
-            return image;
-        });
-
-        private static ImageSource VectorIcon(string path)
-        {
-            try
-            {
-                if (PredecessorIcon.Matches(path) ||
-                    (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) &&
-                     PredecessorIcon.Matches(ResolveTarget(path))))
-                    return PredecessorMark.Value;
-            }
-            catch (Exception ex) { Log.Error("Vector icon", ex); }
-            return null;
-        }
-
         static AppCatalog()
         {
             var t = new System.Threading.Thread(() =>

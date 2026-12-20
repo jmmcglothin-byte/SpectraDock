@@ -80,8 +80,11 @@ namespace NexusDock.Services
                 try { return ReadArtwork(file); }
                 catch (Exception ex) { Log.Error("Replacement icon unavailable",ex); }
             }
-            if (!profile.Enabled) return GetIcon(path,true);
-            if (profile.Trace && !Targets.IsSpecial(path) && VectorIcon(path) is ImageSource known) return known;
+            // Same native source as Restore original, independent of the global
+            // tracing toggle. Bypass both Steam cache substitution and filters.
+            if (!profile.Enabled || (!Targets.IsSpecial(path) &&
+                PredecessorIcon.PreserveOriginal(path, ResolveTarget)))
+                return GetIcon(path,true);
             var raw=GetIcon(path,true);
             var bmp=raw as BitmapSource;
             if ((bmp?.PixelWidth ?? 0)<160 && path.EndsWith(".url",StringComparison.OrdinalIgnoreCase))

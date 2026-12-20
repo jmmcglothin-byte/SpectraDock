@@ -153,6 +153,11 @@ try
     Check(!PredecessorIcon.Matches(shortcut));
     File.WriteAllText(shortcut, "[InternetShortcut]\r\nURL=steam://rungameid/961200");
     Check(PredecessorIcon.Matches(shortcut));
+    Check(PredecessorIcon.PreserveOriginal(shortcut, _ => throw new Exception("Unexpected shortcut lookup")));
+    Check(PredecessorIcon.PreserveOriginal("Play.lnk", _ => "PredecessorClient-Win64-Shipping.exe"));
+    Check(PredecessorIcon.PreserveOriginal("Predecessor.url", _ => null));
+    Check(!PredecessorIcon.PreserveOriginal("Another.lnk", _ => "Other.exe"));
+    Check(!PredecessorIcon.PreserveOriginal("Missing.lnk", _ => null));
     Check(PredecessorIcon.Matches("steam://run/961200/"));
     Check(!PredecessorIcon.Matches("steam://rungameid/9612000"));
     Check(PredecessorIcon.Matches("PredecessorClient-Win64-Shipping.exe"));
