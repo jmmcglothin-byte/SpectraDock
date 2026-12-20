@@ -783,6 +783,8 @@ namespace NexusDock.Views
             if (!forceNew && !_editMode && app.Entry.MiniDock is AppList mini)
             {
                 e.Handled = true;
+                _hoverTimer.Stop();
+                _recentTarget = null;
                 OpenLiveDock((FrameworkElement)sender, mini);
                 return;
             }
@@ -824,6 +826,8 @@ namespace NexusDock.Views
             if (!(((FrameworkElement)sender).Tag is AppItemVM app)) return;
             e.Handled = true;
             CloseRecentPopup();
+            _hoverTimer.Stop();
+            _recentTarget = null;
             ShowAppMenu((FrameworkElement)sender, app);
         }
 
@@ -856,6 +860,8 @@ namespace NexusDock.Views
             }
             else Item("", "Open new window", () => { if (LaunchEntry(app.Entry)) CountLaunch(app.Path); });
             stack.Children.Add(new TextBlock { Text = "Add to list", Opacity = 0.65, FontSize = 12, Margin = new Thickness(8, 6, 8, 2) });
+            if (S.Lists.Count == 0)
+                Item("", "Add to Pinned…", () => AddToDock(new[] { app.Entry }));
             foreach (var list in S.Lists.Where(l => l.Id != S.ActiveList))
             {
                 var l = list;
@@ -997,7 +1003,7 @@ namespace NexusDock.Views
             {
                 _hoverTimer.Stop();
                 var target = _recentTarget;
-                if (target == null || !target.IsMouseOver || _reordering) return;
+                if (target == null || !target.IsMouseOver || _reordering || _livePopup?.IsOpen == true) return;
                 if (_preview != null && _previewAnchor == target) return; // already showing this one
 
                 // Pinned app: its open windows (if it's running) plus recent files. Running app: its open windows.
@@ -1011,7 +1017,7 @@ namespace NexusDock.Views
                     var f = app != null ? AppCatalog.RecentFilesFor(app.Path) : new List<string>();
                     return (w, f);
                 });
-                if (!target.IsMouseOver || _reordering) return;
+                if (target != _recentTarget || !target.IsMouseOver || _reordering || _livePopup?.IsOpen == true) return;
                 if (windows.Count > 0)
                     ShowPreview(target, app?.Name ?? running.App.Name, app?.Icon ?? running.Icon, windows, files);
                 else if (files.Count > 0 && app != null)
