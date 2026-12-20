@@ -253,3 +253,25 @@ Console.WriteLine("Icon edge and full-color exclusion checks passed.");
     Check(roundTripIcons.IconChoices["game.exe"]=="");
 }
 Console.WriteLine("Automatic tracing, holes, color, strength, transparency and icon preference checks passed.");
+
+{
+    var dock = Settings.CreateDefault();
+    var pinnedList = dock.Lists[0];
+    pinnedList.AutoContext = true;
+    dock.ActiveList = pinnedList.Id;
+    dock.LiveDock = false;
+    var mini = new AppList { Name = "Mini", Apps = { new AppEntry { Path = "mini.exe" } } };
+    dock.AddLiveDock(mini);
+    Check(dock.ActiveList == pinnedList.Id && pinnedList.Apps.Count == 0);
+    Check(!mini.AutoContext && pinnedList.AutoContext);
+    Check(dock.OpensPopout(mini.Id, false));
+    Check(!dock.OpensPopout(mini.Id, true));
+    Check(!dock.OpensPopout(Settings.TopListId, false));
+    Check(!dock.OpensPopout("missing", false));
+    dock.LiveDock = false;
+    Check(!dock.OpensPopout(mini.Id, false));
+    dock.ActiveList = Settings.TopListId;
+    dock.AddLiveDock(new AppList());
+    Check(dock.ActiveList == Settings.TopListId);
+}
+Console.WriteLine("LiveDock creation and independent Apps selection checks passed.");

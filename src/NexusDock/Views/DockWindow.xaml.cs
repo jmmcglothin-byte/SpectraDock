@@ -525,7 +525,7 @@ namespace NexusDock.Views
             VM.Tabs.Clear();
             VM.Tabs.Add(new TabVM { Id = Settings.TopListId, Name = "Top used (middle-click to open all)", Glyph = "", IsActive = S.ActiveList == Settings.TopListId });
             foreach (var l in S.Lists)
-                VM.Tabs.Add(new TabVM { Id = l.Id, Name = l.Name + (S.LiveDock ? " · Open LiveDock" : "") + " (middle-click to open all)", Glyph = ListIcon(l, 24), IsActive = S.ActiveList == l.Id });
+                VM.Tabs.Add(new TabVM { Id = l.Id, Name = l.Name + (S.LiveDock ? " · Open LiveDock · Ctrl+click to show in Apps" : "") + " (middle-click to open all)", Glyph = ListIcon(l, 24), IsActive = S.ActiveList == l.Id });
         }
 
         private List<AppEntry> EntriesFor(string listId)
@@ -723,13 +723,20 @@ namespace NexusDock.Views
         private void Tab_Click(object sender, RoutedEventArgs e)
         {
             if (!(((FrameworkElement)sender).Tag is TabVM tab)) return;
-            _manualList = tab.Id;
+            if (S.OpensPopout(tab.Id, (Keyboard.Modifiers & ModifierKeys.Control) != 0))
+            {
+                if (!_editMode) OpenLiveDock((FrameworkElement)sender, S.Lists.Find(l => l.Id == tab.Id));
+                return;
+            }
+            SelectAppsList(tab.Id);
+        }
+
+        private void SelectAppsList(string id)
+        {
+            _manualList = id;
             _contextActive = false;
             _context?.UserChoseList();
-            SwitchList(tab.Id);
-            var group = S.Lists.FirstOrDefault(l => l.Id == tab.Id);
-            if (S.LiveDock && !_editMode && group != null)
-                OpenLiveDock((FrameworkElement)sender, group);
+            SwitchList(id);
         }
 
         private async void Tab_MouseDown(object sender, MouseButtonEventArgs e)
@@ -1140,7 +1147,7 @@ namespace NexusDock.Views
         private static string[] BookmarkFiles(IDataObject data)
         {
             if (data.GetDataPresent(DataFormats.FileDrop) && data.GetData(DataFormats.FileDrop) is string[] files &&
-                files.Length > 0 && files.All(f => f.EndsWith(".url", StringComparison.OrdinalIgnoreCase))) return files;
+                files.Length > 0 && files.All(CanPin)) return files;
             return null;
         }
 
@@ -1194,7 +1201,7 @@ namespace NexusDock.Views
 
         private void Window_Drop(object sender, DragEventArgs e)
         {
-            if (DropBookmarks(e, S.Lists.Find(l => l.Id == S.ActiveList))) return;
+            if (DropBookmarks(e, null)) return;
             string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files == null) return;
             var pinnable = files.Where(CanPin).ToList();

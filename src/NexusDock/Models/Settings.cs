@@ -242,6 +242,18 @@ namespace NexusDock.Models
         // Apps
         public List<AppList> Lists { get; set; } = new List<AppList>();
         public string ActiveList { get; set; } = TopListId;
+
+        // A popout is independent of the list displayed in the Apps module.
+        public void AddLiveDock(AppList group)
+        {
+            group.AutoContext = false;
+            Lists.Add(group);
+            LiveDock = true;
+        }
+
+        public bool OpensPopout(string id, bool controlPressed) =>
+            LiveDock && !controlPressed && id != TopListId && Lists.Exists(l => l.Id == id);
+
         public Dictionary<string, int> LaunchCounts { get; set; } = new Dictionary<string, int>();
         public List<string> HiddenFromTop { get; set; } = new List<string>();
         /// <summary>Order you dragged Top used into (app keys). Empty = sorted by how often you use them.</summary>

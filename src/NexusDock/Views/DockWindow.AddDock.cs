@@ -26,6 +26,7 @@ namespace NexusDock.Views
             var apps = source.Where(a => !string.IsNullOrWhiteSpace(a.Path)).Select(ResolveBookmark).Where(a => a != null)
                 .DistinctBy(a => (a.Path, a.Args)).ToList();
             if (apps.Count == 0) { Notify("Choose a valid HTTP or HTTPS bookmark."); return; }
+            bool targeted = destination != null;
             destination ??= S.Lists.Find(l => l.Id == S.ActiveList) ?? S.Lists.Find(l => l.Name == "Pinned");
             var dialog = new Window
             {
@@ -76,7 +77,7 @@ namespace NexusDock.Views
                 choices.Children.Clear();
                 choices.Children.Add(LiveText("LiveDock name", 13, Ui.Dim));
                 choices.Children.Add(name);
-                var note = LiveText("The first app becomes primary. You can change it in Edit group.", 12, Ui.Dim);
+                var note = LiveText("The first app becomes primary. This adds a tab and keeps your current Apps list in place.", 12, Ui.Dim);
                 note.TextWrapping = TextWrapping.Wrap;
                 choices.Children.Add(note);
                 var error = LiveText("", 12, Ui.Danger);
@@ -125,22 +126,25 @@ namespace NexusDock.Views
                     Name = create ? name.Text.Trim() : "Pinned",
                     PrimaryAppPath = apps[0].Path, UseAppIcon = create, IconKey = "General/Folder"
                 };
-                S.Lists.Add(destination);
+                if (create) S.AddLiveDock(destination);
+                else S.Lists.Add(destination);
             }
             foreach (var app in apps)
                 if (!destination.Apps.Any(a => string.Equals(a.Path, app.Path, Targets.IsWeb(app.Path)
                     ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase) && a.Args == app.Args))
                     destination.Apps.Add(new AppEntry { Path = app.Path, Name = EntryName(app), Args = app.Args, OpenAsApp = Targets.IsWeb(app.Path) && appWindow, Browser = Targets.IsWeb(app.Path) && !appWindow ? Bookmarks.Default : app.Browser });
 
-            if (create)
+            if (create || targeted)
             {
-                S.LiveDock = true;
-                if (S.HiddenModules.Contains(ModuleIds.Tabs)) ShowModule(ModuleIds.Tabs);
+                if (create && S.HiddenModules.Contains(ModuleIds.Tabs)) ShowModule(ModuleIds.Tabs);
+                SaveSettings();
+                if (destination.Id == S.ActiveList) RebuildApps();
             }
-            _manualList = destination.Id;
-            _contextActive = false;
-            _context?.UserChoseList();
-            SwitchList(destination.Id);
+            else
+            {
+                // A direct pin to the main Apps module still shows the pinned list.
+                SelectAppsList(destination.Id);
+            }
             RebuildTabs();
             if (create)
             {

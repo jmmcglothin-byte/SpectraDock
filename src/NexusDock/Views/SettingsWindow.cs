@@ -609,7 +609,7 @@ namespace NexusDock.Views
             }
             Section("Apps & LiveDocks");
             SubSection("Your LiveDocks");
-            Hint("Each named list is a LiveDock. Edit opens the same settings as the gear on its popout.");
+            Hint("New LiveDocks appear in List tabs. To switch the Apps module automatically, enable switching on app focus in the LiveDock’s settings.");
             foreach (var list in S.Lists)
             {
                 var edit = Ui.Button("Edit…");
@@ -623,7 +623,8 @@ namespace NexusDock.Views
             Actions(("+ New LiveDock", () =>
             {
                 var created = new AppList { Name = "List " + (S.Lists.Count + 1) };
-                S.Lists.Add(created);
+                S.AddLiveDock(created);
+                if (S.HiddenModules.Contains(ModuleIds.Tabs)) _dock.ShowModule(ModuleIds.Tabs);
                 Changed(true);
                 EditGroup(created.Id);
             }), ("Manage modules", () => ShowPage("Modules")));
@@ -639,7 +640,7 @@ namespace NexusDock.Views
             bool apps = VisibleModule(ModuleIds.Apps), running = VisibleModule(ModuleIds.Running);
             bool lists = apps || VisibleModule(ModuleIds.Tabs);
             Locked(Toggle("Open popouts from list tabs", S.LiveDock, v => { S.LiveDock = v; Changed(true); Rebuild(); },
-                "When off, clicking a tab only switches the pinned apps."),
+                "Click to open a popout without changing Apps. Ctrl+click to show the group in Apps. With popouts off, a click switches lists."),
                 !VisibleModule(ModuleIds.Tabs), "Show List tabs in Modules to open LiveDock panels.");
             var scale = PopoutScaleRow();
             Locked(scale, !VisibleModule(ModuleIds.Tabs) || !S.LiveDock, !VisibleModule(ModuleIds.Tabs)
