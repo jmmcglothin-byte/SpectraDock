@@ -3,11 +3,14 @@ using System.Linq;
 
 namespace NexusDock.Services;
 
-internal sealed record WindowsPatch(string Id, string Title, string Description, bool Downloaded);
+internal sealed record WindowsPatch(string Id, string Title, string Description, bool Downloaded, bool IsDriver = false);
 
 internal sealed record WindowsUpdateStatus(WindowsPatch[] Items, bool Restart, bool Online,
     DateTimeOffset Checked, bool Incomplete = false)
 {
+    internal WindowsUpdateStatus Category(bool drivers, bool includeRestart) =>
+        this with { Items = Items.Where(i => i.IsDriver == drivers).ToArray(), Restart = Restart && includeRestart };
+
     public bool Pending => Restart || Items.Length > 0;
     public string Summary => Restart ? "Restart required" :
         Items.Length == 1 ? "1 update available" :

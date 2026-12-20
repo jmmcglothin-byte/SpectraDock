@@ -23,10 +23,52 @@ public partial class DockWindow
 
     private bool _scanActive, _configured;
     private string _configuration;
-    private bool HasWindowsSource => S.CheckWindows;
+    private PackageSnapshot _store;
+    private bool _storeChecking;
+    private bool WantsStore => _windowsEnabled && S.CheckStore;
+
+    private async Task ReadPackageSources()
+    {
+        // WinGet can hold a source lock. Never start two scheduled catalog reads together.
+        if (WantsApps) await ReadApplications();
+        if (WantsStore && !_game.Active && !_windowsStopped) await ReadStore();
+    }
+
+    private async Task ReadStore()
+    {
+        if (!WantsStore || _storeChecking || _installingApps || _packageChecking) return;
+        _storeChecking = true;
+        UpdateCenterChanged();
+        try
+        {
+            var found = await Task.Run(PackageUpdates.CheckStore);
+            if (WantsStore) _store = found;
+        }
+        finally { _storeChecking = false; UpdateCenterChanged(); }
+    }
+
+    private void OpenStore(string id = null)
+    {
+        CloseLiveDock();
+        try
+        {
+            string url = id == null ? "ms-windows-store://downloadsandupdates" :
+                "ms-windows-store://pdp/?ProductId=" + Uri.EscapeDataString(id);
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            _windowsDue = DateTimeOffset.UtcNow.AddMinutes(5);
+            ScheduleWindowsCheck();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Open Store", ex);
+            Notify("Microsoft Store couldn't open. Check that it's installed and enabled.", true);
+        }
+    }
+
+    private bool HasWindowsSource => S.CheckWindows || S.CheckDrivers;
     private bool WantsWindows => _windowsEnabled && HasWindowsSource;
-    private bool HasSources => WantsApps || WantsWindows || S.AutoUpdateCheck;
-    private bool AnyBusy => _installingApps || _packageChecking || _windowsBusy || _dockChecking;
+    private bool HasSources => WantsStore || WantsApps || WantsWindows || S.AutoUpdateCheck;
+    private bool AnyBusy => _storeChecking || _installingApps || _packageChecking || _windowsBusy || _dockChecking;
     private UpdateSummary Summary()
     {
         var ids = new System.Collections.Generic.List<string>();
@@ -34,13 +76,18 @@ public partial class DockWindow
         if (S.AutoUpdateCheck && _pendingUpdate != null) ids.Add("dock:" + _pendingUpdate.Build);
         if (WantsWindows && _windowsStatus != null)
         {
-            ids.AddRange(_windowsStatus.Items.Select(i => "windows:" + i.Id));
+            ids.AddRange(_windowsStatus.Items.Where(i => i.IsDriver ? S.CheckDrivers : S.CheckWindows).Select(i => "windows:" + i.Id));
             incomplete |= _windowsStatus.Incomplete;
         }
         if (WantsApps)
         {
             ids.AddRange(EligibleApps.Select(i => "app:" + i.Key));
             incomplete |= _packages?.Problem != null;
+        }
+        if (WantsStore && _store != null)
+        {
+            ids.AddRange(_store.Items.Select(i => "store:" + i.Key));
+            incomplete |= _store.Problem != null;
         }
         return UpdateSummary.From(ids, WantsWindows && _windowsStatus?.Restart == true, incomplete);
     }
@@ -50,8 +97,9 @@ public partial class DockWindow
         if (_windowsStopped) return;
         _windowsEnabled = !S.HiddenModules.Contains(ModuleIds.Updates);
         S.ExcludedUpdates ??= new();
-        if (!WantsApps) { _packages = null; _pickedPackages.Clear(); _stopAfterCurrent = true; }
-        string config = $"{S.CheckApplications}/{_windowsEnabled}/{S.CheckWindows}/{S.AutoUpdateCheck}/{S.UpdateIntervalHours}";
+        if (!WantsApps) { _pickingConfirmation = null; _packages = null; _pickedPackages.Clear(); _stopAfterCurrent = true; }
+        if (!WantsStore) _store = null;
+        string config = $"{S.CheckStore}/{S.CheckDrivers}/{S.CheckApplications}/{_windowsEnabled}/{S.CheckWindows}/{S.AutoUpdateCheck}/{S.UpdateIntervalHours}";
         if (!_configured || _configuration != config)
         {
             if (!_configured) _windowsTimer.Tick += WindowsCheckDue;
@@ -87,7 +135,7 @@ public partial class DockWindow
         _windowsTimer.Stop();
         if (_windowsStopped || !HasSources || _scanActive || _game.Active) return;
         var due = _windowsDue;
-        if (S.WindowsUpdateAlerts && S.WindowsUpdateReminder is DateTimeOffset remind && remind < due)
+        if (!_installingApps && !_packageChecking && !_storeChecking && S.WindowsUpdateAlerts && S.WindowsUpdateReminder is DateTimeOffset remind && remind < due)
             due = remind;
         var delay = due - DateTimeOffset.UtcNow;
         _windowsTimer.Interval = delay < TimeSpan.FromSeconds(2) ? TimeSpan.FromSeconds(2) : delay;
@@ -112,6 +160,12 @@ public partial class DockWindow
     private async Task ScanCenter(bool online)
     {
         if (_windowsStopped || _scanActive || !HasSources) return;
+        if (_installingApps || _packageChecking || _storeChecking)
+        {
+            _windowsDue = DateTimeOffset.UtcNow.AddMinutes(5);
+            ScheduleWindowsCheck();
+            return;
+        }
         _scanActive = true;
         _windowsTimer.Stop();
         _windowsDue = DateTimeOffset.UtcNow.AddHours(UpdateSummary.Hours(S.UpdateIntervalHours));
@@ -119,8 +173,13 @@ public partial class DockWindow
         {
             var jobs = new System.Collections.Generic.List<Task>();
             if (S.AutoUpdateCheck) jobs.Add(CheckForUpdatesAsync(false));
-            if (WantsApps) jobs.Add(ReadApplications());
-            if (WantsWindows) jobs.Add(ReadWindowsUpdates(online));
+            if (WantsApps || WantsStore) jobs.Add(ReadPackageSources());
+            if (WantsWindows)
+            {
+                // A slow Windows agent must not prevent the other catalogs from reporting.
+                var windows = ReadWindowsUpdates(online);
+                jobs.Add(Task.WhenAny(windows, Task.Delay(TimeSpan.FromMinutes(2))));
+            }
             await Task.WhenAll(jobs);
             if (_windowsStopped) return;
             var summary = Summary();
@@ -136,16 +195,16 @@ public partial class DockWindow
                         if (_game.Active) return;
                         if (ModUpdates.IsVisible && !_editMode) UpdateCenter_Click(ModUpdates, null);
                         else if (_pendingUpdate != null) ShowUpdateWindow(_pendingUpdate);
-                        else OpenSettings("Modules");
+                        else OpenSettings("UpdateCenter");
                     });
             }
             if (!summary.Pending && !summary.Incomplete) _windowsNotified = null;
-            if (S.WindowsUpdateReminder.HasValue && (announce || (!summary.Pending && !summary.Incomplete)))
+            if (S.WindowsUpdateReminder.HasValue && (announce || (!summary.Pending && !summary.Incomplete && !_windowsBusy)))
             {
                 S.WindowsUpdateReminder = null;
                 SaveSettings();
             }
-            else if (!summary.Pending && summary.Incomplete && S.WindowsUpdateReminder <= now)
+            else if (!summary.Pending && (summary.Incomplete || _windowsBusy) && S.WindowsUpdateReminder <= now)
             {
                 S.WindowsUpdateReminder = now.AddHours(1);
                 SaveSettings();
@@ -175,7 +234,15 @@ public partial class DockWindow
                 _refreshWindowsPopup?.Invoke();
             }
             var status = await read;
-            if (WantsWindows) _windowsStatus = status;
+            if (WantsWindows)
+            {
+                _windowsStatus = status;
+                if (!_scanActive && !online && status.Pending)
+                {
+                    _windowsDue = DateTimeOffset.UtcNow.AddSeconds(20);
+                    ScheduleWindowsCheck();
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -239,11 +306,11 @@ public partial class DockWindow
         var shell = DockPopupShell(popup, scroll);
         popup.Child = shell;
 
-        string expanded = "";
+        string expanded = _installingApps ? "Applications" : "";
         void Draw()
         {
             panel.Children.Clear();
-            var state = _windowsStatus;
+            var state = _windowsStatus?.Category(false, true);
             TextBlock Line(string text, double size = 12, Brush ink = null)
             {
                 var line = LiveText(text, size, ink ?? Ui.Dim);
@@ -275,8 +342,9 @@ public partial class DockWindow
             panel.Children.Add(controls);
             Link(controls, _scanActive ? "Checking…" : "Check all online", () => _ = ScanCenter(true)).IsEnabled =
                 HasSources && !_scanActive && !AnyBusy;
-            Link(controls, "Settings", () => { popup.IsOpen = false; OpenSettings("Modules"); });
-            if (!HasSources) Line("Enable update sources in Modules.");
+            Link(controls, "Settings", () => { popup.IsOpen = false; OpenSettings("UpdateCenter"); });
+            if (!HasSources) Line("Enable sources in Update Center settings.");
+            else if (aggregate.Incomplete) Line("Some results are incomplete. Expand a category for details.", 12, Ui.Danger);
             else if (aggregate.Pending) Line(aggregate.Label, 14, Ui.Text);
 
             bool Section(string name, string value)
@@ -317,19 +385,42 @@ public partial class DockWindow
                 }).IsEnabled = !_dockChecking && UpdateService.CurrentBuild > 0;
             }
             if (WantsApps && Section("Applications", AppSummary)) ApplicationPane(panel);
-            if (WantsWindows && Section("Windows", _windowsBusy ? "Checking…" : state?.Summary ?? "Not checked yet"))
+            if (WantsStore && Section("Microsoft Store", _storeChecking ? "Checking…" :
+                _store == null ? "Not checked yet" : _store.Items.Length > 0 ? $"{_store.Items.Length} available" :
+                _store.Problem != null ? "Check the Store directly" : "No updates reported by WinGet"))
             {
-                string status = _windowsSlow ? "Windows is taking longer than usual…" :
-                    _windowsBusy ? "Checking for updates…" : state?.Summary ?? "Waiting for Windows";
-                Line(status, 16, state?.Restart == true ? Brushes.Orange : Ui.Text).FontWeight = FontWeights.SemiBold;
-                if (state != null)
+                Line("WinGet covers some Store apps. Open Downloads for the full list and installation.");
+                if (_store != null)
                 {
-                    Line((state.Online ? "Online check" : "Local records") + "  ·  " + state.Checked.ToString("g"));
-                    if (state.Incomplete) Line("Some details are unavailable. Open Windows Update to confirm.", 12, Ui.Danger);
-                    if (state.Items.Length > 0)
+                    Line("Last check · " + _store.Checked.ToString("g"));
+                    if (_store.Problem != null) Line(_store.Problem, 12, Ui.Danger);
+                    foreach (var app in _store.Items)
+                    {
+                        Line(app.Name, 14, Ui.Text);
+                        Line($"{app.Current} → {app.Available}  ·  {app.Id}");
+                        Link(panel, "Review in Store", () => OpenStore(app.Id));
+                    }
+                }
+                var storeButtons = new WrapPanel();
+                panel.Children.Add(storeButtons);
+                Link(storeButtons, "Open Store downloads", () => OpenStore());
+                Link(storeButtons, "Refresh", () => _ = ReadStore()).IsEnabled = !AnyBusy && !_scanActive;
+            }
+            void WindowsCategory(bool drivers)
+            {
+                var category = drivers ? _windowsStatus?.Category(true, !S.CheckWindows) : state;
+                if (!Section(drivers ? "Drivers" : "Windows", _windowsBusy ? "Checking…" : category?.Summary ?? "Not checked yet")) return;
+                string status = _windowsSlow ? "Windows is taking longer than usual…" :
+                    _windowsBusy ? "Checking for updates…" : category?.Summary ?? "Waiting for Windows";
+                Line(status, 16, category?.Restart == true ? Brushes.Orange : Ui.Text).FontWeight = FontWeights.SemiBold;
+                if (category != null)
+                {
+                    Line((category.Online ? "Online check" : "Local records") + "  ·  " + category.Checked.ToString("g"));
+                    if (category.Incomplete) Line("Some details are unavailable. Open Windows Update to confirm.", 12, Ui.Danger);
+                    if (category.Items.Length > 0)
                     {
                         var updates = new StackPanel();
-                        foreach (var item in state.Items)
+                        foreach (var item in category.Items)
                         {
                             var heading = LiveText(item.Title, 13);
                             heading.TextWrapping = TextWrapping.Wrap;
@@ -344,22 +435,25 @@ public partial class DockWindow
                             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 6, 0, 8) });
                     }
                 }
-                Line("Windows handles installation and restart timing.");
+                Line(drivers ? "Only drivers offered by Windows Update are shown. Choose drivers in Optional updates." :
+                    "Windows handles installation and restart timing.");
                 var primary = new LaunchButton { Sync = S.SignalRgbEnabled && (S.ZoneEdge || S.ZoneGlass),
-                    Content = state?.Restart == true ? "Schedule restart in Windows" : "Review updates in Windows",
+                    Content = category?.Restart == true ? "Schedule restart in Windows" : drivers ? "Review optional drivers" : "Review updates in Windows",
                     Style = (Style)FindResource("LiveDockAction"), Padding = new Thickness(10, 10, 10, 10),
                     FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 6) };
                 _liveAction = primary;
                 primary.SetColor(LaunchColor(S.SignalRgbEnabled && _srgb.IsStreaming ? _rgbFrame : null));
-                primary.Click += (_, _) => OpenWindowsPage(state?.Restart == true ? "windowsupdate-restartoptions" : "windowsupdate");
+                primary.Click += (_, _) => OpenWindowsPage(category?.Restart == true ? "windowsupdate-restartoptions" : drivers ? "windowsupdate-optionalupdates" : "windowsupdate");
                 panel.Children.Add(primary);
                 var links = new WrapPanel { Margin = new Thickness(-4, 0, -4, 0) };
                 panel.Children.Add(links);
                 Link(links, "Check online", () => _ = ReadWindowsUpdates(true)).IsEnabled = !_windowsBusy;
                 Link(links, "History", () => OpenWindowsPage("windowsupdate-history"));
-                Link(links, "Optional updates", () => OpenWindowsPage("windowsupdate-optionalupdates"));
-                if (state?.Restart == true) Link(links, "All updates", () => OpenWindowsPage("windowsupdate"));
+                if (drivers && category?.Restart == true) Link(links, "Optional updates", () => OpenWindowsPage("windowsupdate-optionalupdates"));
+                if (drivers || category?.Restart == true) Link(links, "All updates", () => OpenWindowsPage("windowsupdate"));
             }
+            if (WantsWindows && S.CheckWindows) WindowsCategory(false);
+            if (WantsWindows && S.CheckDrivers) WindowsCategory(true);
             if ((aggregate.Pending || S.WindowsUpdateReminder != null) && S.WindowsUpdateAlerts)
             {
                 Line(S.WindowsUpdateReminder is DateTimeOffset when ? "Reminder set for " + when.ToLocalTime().ToString("g") : "Remind me in");
@@ -389,6 +483,6 @@ public partial class DockWindow
         Draw();
         popup.IsOpen = true;
         AnimatePanel(shell, side);
-        if (HasSources && !_scanActive && !AnyBusy && ((WantsWindows && _windowsStatus == null) || (WantsApps && _packages == null) || (S.AutoUpdateCheck && _dockChecked == null))) _ = ScanCenter(false);
+        if (HasSources && !_scanActive && !AnyBusy && ((WantsStore && _store == null) || (WantsWindows && _windowsStatus == null) || (WantsApps && _packages == null) || (S.AutoUpdateCheck && _dockChecked == null))) _ = ScanCenter(false);
     }
 }

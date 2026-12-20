@@ -50,7 +50,20 @@ internal static class WindowsUpdateReader
                     string title = ((dynamic)update).Title;
                     string description = ((dynamic)update).Description;
                     bool downloaded = ((dynamic)update).IsDownloaded;
-                    items.Add(new WindowsPatch(id, title, description ?? "", downloaded));
+                    bool driver = (int)((dynamic)update).Type == 2;
+                    if (driver)
+                    {
+                        // Driver-specific metadata isn't exposed by every WUA dispatch object.
+                        try
+                        {
+                            string maker = ((dynamic)update).DriverManufacturer;
+                            string model = ((dynamic)update).DriverModel;
+                            DateTime date = ((dynamic)update).DriverVerDate;
+                            description = $"{maker} · {model} · {date:d}\n" + description;
+                        }
+                        catch (Exception ex) when (ex is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+                    }
+                    items.Add(new WindowsPatch(id, title, description ?? "", downloaded, driver));
                 }
                 catch (Exception ex) { incomplete = true; Log.Error("Windows update details", ex); }
                 finally { Release(identity); Release(update); }

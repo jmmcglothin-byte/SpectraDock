@@ -26,7 +26,7 @@ public partial class DockWindow
 
     private async Task ReadApplications()
     {
-        if (!WantsApps || _packageChecking || _installingApps) return;
+        if (!WantsApps || _packageChecking || _installingApps || _storeChecking) return;
         _packageChecking = true;
         UpdateCenterChanged();
         try
@@ -42,7 +42,7 @@ public partial class DockWindow
 
     private async Task InstallApps(PackageOffer[] requested)
     {
-        if (!WantsApps || _installingApps || _packageChecking || _game.Active || requested.Length == 0) return;
+        if (!WantsApps || _installingApps || _packageChecking || _storeChecking || _readingDetails || _game.Active || requested.Length == 0) return;
         var jobs = requested.Intersect(EligibleApps).ToArray();
         if (jobs.Length != requested.Length) return;
         _installingApps = true;
@@ -53,9 +53,10 @@ public partial class DockWindow
         string summary = "";
         try
         {
-            foreach (var item in jobs)
+            await PackageUpdates.RunApproved(jobs,
+                item => !_stopAfterCurrent && !_game.Active && !_windowsStopped && EligibleApps.Contains(item),
+                async item =>
             {
-                if (_stopAfterCurrent || _game.Active || _windowsStopped || !EligibleApps.Contains(item)) break;
                 _appProgress = $"{_appStep + 1} of {_appTotal} · {item.Name}";
                 UpdateCenterChanged();
                 try
@@ -74,7 +75,7 @@ public partial class DockWindow
                     _appResults.Add(item.Name + " · Couldn't start the update");
                 }
                 _appStep++;
-            }
+            });
             summary = $"WinGet finished {_appStep} of {_appTotal} attempts. Review results in Update Center.";
             if (_appStep < _appTotal) _appResults.Add($"{_appTotal - _appStep} skipped. Start them again when ready.");
         }
@@ -91,6 +92,7 @@ public partial class DockWindow
             await ReadApplications();
         }
         else _windowsDue = DateTimeOffset.UtcNow;
+        ScheduleWindowsCheck();
     }
 
     private PackageOffer[] _pickingConfirmation;
@@ -151,24 +153,25 @@ public partial class DockWindow
         }
         else
         {
+            bool busy = _packageChecking || _storeChecking || _readingDetails;
             if (_packages != null) Note("WinGet · " + _packages.Checked.ToString("g"));
             if (_packages?.Problem != null) Note(_packages.Problem, Ui.Danger);
             var offers = EligibleApps;
             var tools = new WrapPanel();
             panel.Children.Add(tools);
-            ActionButton(tools, "Refresh", () => _ = ReadApplications(), !_packageChecking);
+            ActionButton(tools, "Refresh", () => _ = ReadApplications(), !busy);
             if (offers.Length > 0)
             {
                 var selected = ActionButton(tools, "Update selected", () =>
                 {
                     _pickingConfirmation = offers.Where(o => _pickedPackages.Contains(o.Key)).ToArray();
                     Refresh();
-                }, !_packageChecking && _pickedPackages.Count > 0 && !_game.Active);
-                ActionButton(tools, "Update all", () => { _pickingConfirmation = offers; Refresh(); }, !_packageChecking && !_game.Active);
+                }, !busy && _pickedPackages.Count > 0 && !_game.Active);
+                ActionButton(tools, "Update all", () => { _pickingConfirmation = offers; Refresh(); }, !busy && !_game.Active);
                 Note("Only listed apps are included. Exclude an app to hide it from future checks.");
                 foreach (var item in offers)
                 {
-                    var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0), IsEnabled = !_packageChecking };
+                    var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0), IsEnabled = !busy };
                     panel.Children.Add(row);
                     var ignore = ActionButton(row, "Exclude", () =>
                     {

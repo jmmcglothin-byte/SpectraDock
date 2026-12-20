@@ -35,10 +35,13 @@ internal static class UpdateCenterChecks
         Require(clear.HideIcon(true, false, false, true));
         Require(!clear.HideIcon(true, true, false, true) && !clear.HideIcon(true, false, true, true));
         Require(!clear.HideIcon(true, false, false, false));
-        agent.Updates.Add(new { Title="A", Description="First", Identity=new { UpdateID="a" }, IsDownloaded=true });
-        agent.Updates.Add(new { Title="B", Description="Second", Identity=new { UpdateID="b" }, IsDownloaded=false });
+        agent.Updates.Add(new { Type=1, Title="A", Description="First", Identity=new { UpdateID="a" }, IsDownloaded=true });
+        agent.Updates.Add(new { Type=2, DriverManufacturer="Vendor", DriverModel="Adapter", DriverVerDate=DateTime.Today, Title="B", Description="Second", Identity=new { UpdateID="b" }, IsDownloaded=false });
         var available = WindowsUpdateReader.Read(true, Factory);
         Require(agent.Online && available.Badge == "2" && available.Items[0].Downloaded && !available.Incomplete);
+        Require(available.Category(false, true).Items.Single().Title == "A");
+        var driver = available.Category(true, false).Items.Single();
+        Require(driver.Title == "B" && driver.Description.Contains("Adapter"));
         Require(available.ShouldNotify(true, false, now, null, null));
         Require(!available.ShouldNotify(true, true, now, null, null));
         Require(!available.ShouldNotify(false, false, now, null, null));
@@ -91,6 +94,21 @@ internal static class UpdateCenterChecks
         }
         catch (ArgumentException) { }
         Console.WriteLine("WinGet parsing, exclusions, scoped version arguments and ambiguity checks passed.");
+        var attempts = new List<string>();
+        PackageUpdates.RunApproved(apps.Items, _ => attempts.Count == 0, async offer =>
+        {
+            await Task.Yield();
+            attempts.Add(offer.Id);
+        }).GetAwaiter().GetResult();
+        Require(attempts.SequenceEqual(new[] { "Microsoft.VisualStudioCode" }));
+        PackageUpdates.RunApproved(apps.Items, _ => false, _ => throw new Exception("Blocked job ran")).GetAwaiter().GetResult();
+        Console.WriteLine("Sequential approval queue and stop-before-next checks passed.");
+        var store = PackageUpdates.Parse("Name Id Version Available Source\n----------------------------\nTest app 9WZDNCRFHVJL 1.0 2.0 msstore", 0, true);
+        Require(store.Items.Single().Id == "9WZDNCRFHVJL");
+        Require(PackageUpdates.Parse("Name Id Version Available\n----------------------------\nTest Driver Seller.Driver 1.2 1.3", 0).Items.Length == 0);
+        Require(PackageUpdates.Parse(sample, 0, true).Items.Length == 0);
+        Require(reboot.Category(true, true).Restart && !reboot.Category(true, false).Restart);
+        Console.WriteLine("Store results, source isolation, driver category and metadata checks passed.");
         var settings = Settings.CreateDefault();
         SettingsStore.NormalizeLayout(settings);
         Require(settings.Panels.Single().Modules.Count(m => m == ModuleIds.Updates) == 1);

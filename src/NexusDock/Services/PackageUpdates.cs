@@ -25,13 +25,14 @@ internal sealed record PackageSnapshot(PackageOffer[] Items, string Problem = nu
 // or agreement switches. Only install the exact package and version the user saw.
 internal static class PackageUpdates
 {
+    private static readonly Regex StoreId = new(@"^[A-Za-z0-9]{12,14}\z");
     private static readonly Regex Identifier = new(@"^[A-Za-z0-9][A-Za-z0-9_+\-]*(?:\.[A-Za-z0-9_+\-]+)+\z");
     private static readonly Regex Version = new(@"^[a-zA-Z0-9][a-zA-Z0-9._+\-]*\z");
     private static readonly Regex Ansi = new(@"\x1B\[[0-9;?]*[ -/]*[@-~]");
     private static bool Valid(string id, string version) => Identifier.IsMatch(id) &&
         !id.EndsWith("...") && Version.IsMatch(version) && !version.EndsWith("...");
 
-    internal static PackageSnapshot Parse(string output, int exit)
+    internal static PackageSnapshot Parse(string output, int exit, bool store = false)
     {
         if (exit == unchecked((int)0x8A150014)) return new(Array.Empty<PackageOffer>());
         if (exit != 0) return PackageSnapshot.Failed($"WinGet couldn't check this source (0x{exit:X8}). Open App Installer or review its source agreements.");
@@ -45,10 +46,10 @@ internal static class PackageUpdates
         {
             var fields = Regex.Split(raw.Trim(), @"\s+");
             int end = fields.Length;
-            if (fields[^1].Equals("winget", StringComparison.OrdinalIgnoreCase)) end--;
+            if (fields[^1].Equals(store ? "msstore" : "winget", StringComparison.OrdinalIgnoreCase)) end--;
             if (end < 4) continue;
             string id = fields[end-3], current = fields[end-2], available = fields[end-1];
-            if (!Valid(id, available) || !Version.IsMatch(current))
+            if (!(store ? StoreId.IsMatch(id) && Version.IsMatch(available) : Valid(id, available)) || !Version.IsMatch(current))
             {
                 if (raw.Contains('…') || raw.Contains("...") || raw.Contains("  ")) incomplete = true;
                 continue;
@@ -56,12 +57,15 @@ internal static class PackageUpdates
             string name = string.Join(" ", fields.Take(end-3));
             if (id.Contains("SpectraDock", StringComparison.OrdinalIgnoreCase) ||
                 name.StartsWith("SpectraDock", StringComparison.OrdinalIgnoreCase)) continue;
+            // Keep driver and firmware installers out of application batches.
+            if (!store && Regex.IsMatch(id + " " + name, @"driver|firmware|\bBIOS\b", RegexOptions.IgnoreCase))
+            { incomplete = true; continue; }
             offers.Add(new(name, id, current, available));
         }
         var groups = offers.GroupBy(o => o.Id, StringComparer.OrdinalIgnoreCase).ToList();
         incomplete |= groups.Any(g => g.Count() > 1);
         return new(groups.Where(g => g.Count() == 1).Select(g => g.First()).ToArray(),
-            incomplete ? "Some entries were ambiguous or shortened and were left out." : null);
+            incomplete ? "Some entries were incomplete, ambiguous or hardware-related and were left out." : null);
     }
 
     internal static string[] UpgradeArguments(PackageOffer offer)
@@ -98,12 +102,15 @@ internal static class PackageUpdates
         return (process.ExitCode, output.Result);
     }
 
-    internal static async Task<PackageSnapshot> Check()
+    internal static Task<PackageSnapshot> Check() => CheckSource(false);
+    internal static Task<PackageSnapshot> CheckStore() => CheckSource(true);
+
+    private static async Task<PackageSnapshot> CheckSource(bool store)
     {
         try
         {
-            var result = await Run(new[] { "list", "--upgrade-available", "--source", "winget", "--disable-interactivity" }, true).ConfigureAwait(false);
-            return Parse(result.Output, result.Code);
+            var result = await Run(new[] { "list", "--upgrade-available", "--source", store ? "msstore" : "winget", "--disable-interactivity" }, true).ConfigureAwait(false);
+            return Parse(result.Output, result.Code, store);
         }
         catch (TimeoutException ex) { return PackageSnapshot.Failed(ex.Message); }
         catch (Exception ex)
@@ -120,6 +127,16 @@ internal static class PackageUpdates
             "--version", offer.Available, "--disable-interactivity" }, true).ConfigureAwait(false);
         if (result.Code != 0) return "WinGet couldn't load package details.";
         return Ansi.Replace(result.Output, "").Trim();
+    }
+
+    internal static async Task RunApproved(PackageOffer[] approved, Func<PackageOffer, bool> stillAllowed,
+        Func<PackageOffer, Task> run)
+    {
+        foreach (var item in approved)
+        {
+            if (!stillAllowed(item)) break;
+            await run(item);
+        }
     }
 
     internal static async Task<int> Upgrade(PackageOffer offer)

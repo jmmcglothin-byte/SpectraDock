@@ -147,7 +147,7 @@ namespace NexusDock.Views
             ("Welcome", "Quick setup", "\uE768", "first run guided wizard"),
             ("Appearance", "Appearance", "\uE790", "themes presets import export wallpaper colors palette surface glass frosted opacity transparency border motion glow strength hover animate icons on animation speed tint softness primary accent secondary effect style flat"),
             ("Layout", "Layout", "\uF0E2", "position screen edge dock size scale main window behavior show during orientation vertical horizontal monitors windows taskbar always on top alt+tab alt tab"),
-            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels size reset media connections network downloads windows update center restart alerts reminders frequency spectradock releases"),
+            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels size reset media connections network downloads windows update center restart alerts reminders frequency spectradock releases winget drivers applications microsoft store"),
             ("#", "Launchers", "", ""),
             ("Apps", "Apps & lists", "\uE71D", "pinned icon size contextual switching scheduled tabs labels bookmarks primary browser running include background window previews on hover top used automatic switch on app focus names"),
             ("MiniDocks", "Mini docks", "\uE8FD", "minidock popout use global default icon size scale scaling launch all highlight primary app companions show names gauges"),
@@ -176,11 +176,12 @@ namespace NexusDock.Views
                 _sidebar.Visibility = Visibility.Visible;
                 Title = "SpectraDock settings · " + Log.BuildLabel;
             }
+            bool jumpToCenter = key == "UpdateCenter";
             key = key switch
             {
                 "Taskbar" => "Layout",
                 "Running" => "Apps",
-                "Connections" or "Downloads" or "Media" => "Modules",
+                "Connections" or "Downloads" or "Media" or "UpdateCenter" => "Modules",
                 _ => key
             };
             if (key != "Studio" && key != "PcCare" && !PageList.Any(p => p.key == key && key != "#")) return;
@@ -192,7 +193,14 @@ namespace NexusDock.Views
             if (_nav == null) return;
             _root.Children.Clear();
             Build();
+            if (jumpToCenter) Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_page == "Modules" && _updateAnchor != null &&
+                    (Content as Grid)?.Children.OfType<ScrollViewer>().LastOrDefault() is ScrollViewer scroll)
+                    scroll.ScrollToVerticalOffset(_updateAnchor.TranslatePoint(new Point(), _root).Y);
+            }), DispatcherPriority.Loaded);
         }
+        private FrameworkElement _updateAnchor;
         private StackPanel _nav;
 
         private string _rules;
@@ -423,6 +431,7 @@ namespace NexusDock.Views
                     v => { panel.Scale = v / 100; _dock.LayoutChanged(); });
             }
             SubSection("Update Center");
+            _updateAnchor = (FrameworkElement)_root.Children[_root.Children.Count - 1];
             void UpdateOption()
             {
                 _dock.SaveSettings();
@@ -437,7 +446,11 @@ namespace NexusDock.Views
             {
                 Toggle("Applications via WinGet", S.CheckApplications, on => { S.CheckApplications = on; UpdateOption(); },
                     "Lists eligible applications. Installation always requires your confirmation.");
+                Toggle("Microsoft Store", S.CheckStore, on => { S.CheckStore = on; UpdateOption(); },
+                    "Checks Store apps visible to WinGet. Open the Store for the full list.");
                 Toggle("Windows updates", S.CheckWindows, on => { S.CheckWindows = on; UpdateOption(); });
+                Toggle("Drivers", S.CheckDrivers, on => { S.CheckDrivers = on; UpdateOption(); },
+                    "Shows drivers offered by Windows Update. You choose what to install in Windows.");
                 Toggle("Update notifications", S.WindowsUpdateAlerts, on =>
                 {
                     S.WindowsUpdateAlerts = on;
@@ -990,7 +1003,7 @@ namespace NexusDock.Views
                 Margin = new Thickness(0, 0, 0, 8),
                 TextWrapping = TextWrapping.Wrap
             });
-            Actions(("Update Center settings", () => ShowPage("Modules")));
+            Actions(("Update Center settings", () => ShowPage("UpdateCenter")));
             var row = new WrapPanel();
             var check = Ui.Button("Check now");
             check.Click += async (s, e) => { check.IsEnabled = false; check.Content = "Checking…"; await _dock.CheckForUpdatesAsync(true); check.Content = "Check now"; check.IsEnabled = true; };
