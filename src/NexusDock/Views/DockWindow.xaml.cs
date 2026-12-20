@@ -509,8 +509,11 @@ namespace NexusDock.Views
         {
             try
             {
-                var source = await Task.Run(() => AppCatalog.GetIcon(path));
-                if (source != null) slot.Content = new Image { Source = source, Width = slot.Width, Height = slot.Height };
+                var source = await Task.Run(() => AppCatalog.GetIcon(path, true));
+                if (source == null) return;
+                var image = new Image { Source = source, Width = slot.Width, Height = slot.Height };
+                RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+                slot.Content = image;
             }
             catch (Exception ex) { Log.Error("Primary app icon", ex); }
         }

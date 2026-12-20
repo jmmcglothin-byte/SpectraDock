@@ -71,7 +71,7 @@ namespace NexusDock.Services
         {
             var bad = Path.GetInvalidFileNameChars();
             var name = new string(appId.Select(ch => bad.Contains(ch) || ch == '!' ? '_' : ch).ToArray());
-            return Path.Combine(IconDir, "store-" + name + ".png");
+            return Path.Combine(IconDir, "store-hd-" + name + ".png");
         }
 
         /// <summary>The Store app's logo saved from an earlier run, so it shows at once even before Windows'
@@ -119,7 +119,7 @@ namespace NexusDock.Services
                     return new StoreInfo
                     {
                         Name = entry.DisplayInfo?.DisplayName,
-                        Logo = await AllAppsService.LogoAsync(entry, 96),
+                        Logo = await AllAppsService.LogoAsync(entry, 256),
                         FullName = pkg.Id.FullName,
                         InstallDir = SafeInstallDir(pkg)
                     };
@@ -241,7 +241,7 @@ namespace NexusDock.Services
                     var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
                     var frame = dec.Frames.OrderByDescending(f => f.PixelWidth).First();
                     if (best == null || frame.PixelWidth > best.PixelWidth) best = frame;
-                    if (best.PixelWidth >= 96) break; // big enough for the dock
+                    if (best.PixelWidth >= 180) break; // high-resolution touch icon
                 }
                 catch { }
             }

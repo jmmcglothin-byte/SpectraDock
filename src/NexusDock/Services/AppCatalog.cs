@@ -19,6 +19,10 @@ namespace NexusDock.Services
     {
         // Keep hot icons resident. Eviction only drops the cache reference, never a displayed icon.
         private const int IconLimit = 256;
+        private const long PixelBudget = 256L * 128 * 128;
+        private static long _cachedPixels;
+        private static long Pixels(ImageSource image) => image is BitmapSource bmp
+            ? (long)bmp.PixelWidth * bmp.PixelHeight : 0;
         private static readonly object IconGate = new();
         private static readonly LinkedList<string> Recency = new();
         private static readonly Dictionary<string, (ImageSource Image, LinkedListNode<string> Node)> IconCache = new(StringComparer.OrdinalIgnoreCase);
@@ -28,11 +32,19 @@ namespace NexusDock.Services
         {
             lock (IconGate)
             {
-                if (IconCache.Remove(path, out var previous)) Recency.Remove(previous.Node);
+                if (IconCache.Remove(path, out var previous))
+                {
+                    Recency.Remove(previous.Node);
+                    _cachedPixels -= Pixels(previous.Image);
+                }
                 IconCache[path] = (image, Recency.AddFirst(path));
-                if (IconCache.Count <= IconLimit) return;
-                IconCache.Remove(Recency.Last.Value);
-                Recency.RemoveLast();
+                _cachedPixels += Pixels(image);
+                while (IconCache.Count > IconLimit || _cachedPixels > PixelBudget)
+                {
+                    IconCache.Remove(Recency.Last.Value, out var old);
+                    Recency.RemoveLast();
+                    _cachedPixels -= Pixels(old.Image);
+                }
             }
         }
         private static readonly ConcurrentDictionary<string, (string Target, bool HasArguments)> LinkCache = new(StringComparer.OrdinalIgnoreCase);
@@ -83,7 +95,7 @@ namespace NexusDock.Services
 
         // Shell icon calls need a single-threaded (STA) COM thread; on thread-pool threads Windows can hand back
         // the blank "paper" document icon. All icon work runs on this dedicated STA thread instead.
-        private static readonly System.Collections.Concurrent.BlockingCollection<(string path, System.Threading.Tasks.TaskCompletionSource<ImageSource> tcs)> IconQueue = new();
+        private static readonly System.Collections.Concurrent.BlockingCollection<(string path, bool large, System.Threading.Tasks.TaskCompletionSource<ImageSource> tcs)> IconQueue = new();
         private static int _genericIndex = -2;
 
         static AppCatalog()
@@ -93,7 +105,7 @@ namespace NexusDock.Services
                 foreach (var job in IconQueue.GetConsumingEnumerable())
                 {
                     ImageSource img = null;
-                    try { img = LoadIconBest(job.path); } catch (Exception ex) { Log.Error("Icon worker", ex); }
+                    try { img = job.large ? LoadLarge(job.path) : LoadIconBest(job.path); } catch (Exception ex) { Log.Error("Icon worker", ex); }
                     job.tcs.TrySetResult(img);
                 }
             }) { IsBackground = true, Name = "IconLoader" };
@@ -101,12 +113,15 @@ namespace NexusDock.Services
             t.Start();
         }
 
-        public static ImageSource GetIcon(string path)
+        public static ImageSource GetIcon(string path) => GetIcon(path, false);
+
+        public static ImageSource GetIcon(string path, bool large)
         {
+            string key = large ? "\0large:" + path : path;
             if (string.IsNullOrEmpty(path)) return null;
             lock (IconGate)
             {
-                if (IconCache.TryGetValue(path, out var cached))
+                if (IconCache.TryGetValue(key, out var cached))
                 {
                     Recency.Remove(cached.Node);
                     Recency.AddFirst(cached.Node);
@@ -117,13 +132,18 @@ namespace NexusDock.Services
             {
                 // Store apps: the app's own logo. Websites: the site's icon, or your browser's icon until that loads.
                 var special = Targets.IsStore(path) ? Targets.StoreIcon(path) : Targets.WebIcon(path);
-                if (special != null) { Remember(path, special); return special; }
-                return Targets.IsWeb(path) ? GetIcon(BrowserIconPath()) : null;
+                if (special != null)
+                {
+                    if (large && special is BitmapSource bmp) special = Enhance(bmp);
+                    Remember(key, special);
+                    return special;
+                }
+                return Targets.IsWeb(path) ? GetIcon(BrowserIconPath(), large) : null;
             }
             var tcs = new System.Threading.Tasks.TaskCompletionSource<ImageSource>();
             // Cache the icon whenever it arrives, even if this caller stopped waiting (the shell is slow right after boot).
-            tcs.Task.ContinueWith(t => { if (t.Result != null) Remember(path, t.Result); });
-            IconQueue.Add((path, tcs));
+            tcs.Task.ContinueWith(t => { if (t.Result != null) Remember(key, t.Result); });
+            IconQueue.Add((path, large, tcs));
             return tcs.Task.Wait(8000) ? tcs.Task.Result : null; // failures aren't cached, so they get retried
         }
 
@@ -140,10 +160,77 @@ namespace NexusDock.Services
             Targets.IsSpecial(path) || (!string.IsNullOrEmpty(path) && (File.Exists(path) || Directory.Exists(path)));
 
         /// <summary>Forgets cached icons (used when Explorer restarts and its icon cache is rebuilt).</summary>
-        public static void ClearIconCache() { lock (IconGate) { IconCache.Clear(); Recency.Clear(); } LinkCache.Clear(); _genericIndex = -2; }
+        public static void ClearIconCache() { lock (IconGate) { IconCache.Clear(); Recency.Clear(); _cachedPixels = 0; } LinkCache.Clear(); _genericIndex = -2; }
 
-        /// <summary>Windows hands out 256-pixel icons (256 KB each in memory). The dock never draws them bigger than
-        /// about 128 pixels, so keep a 128-pixel copy (64 KB) and let the big one go.</summary>
+        // Keep the small-icon path inexpensive. Enlarged tiles ask for native artwork
+        // on the same STA worker and cache it separately from the small shell image.
+        private static BitmapSource ShortcutArtwork(string path)
+        {
+            // Steam .url shortcuts often point directly to a multi-size ICO.
+            // Read only local icon files and never launch the shortcut.
+            if (!path.EndsWith(".url", StringComparison.OrdinalIgnoreCase) || path.StartsWith(@"\\")) return null;
+            try
+            {
+                if (new FileInfo(path).Length > 65536) return null;
+                string icon = File.ReadLines(path).FirstOrDefault(line =>
+                    line.StartsWith("IconFile=", StringComparison.OrdinalIgnoreCase))?.Substring(9).Trim().Trim('"');
+                if (string.IsNullOrEmpty(icon) || !Path.IsPathFullyQualified(icon) || icon.StartsWith(@"\\") ||
+                    !icon.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) || new FileInfo(icon).Length > 4194304) return null;
+                using var stream = File.OpenRead(icon);
+                var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+                var frame = decoder.Frames.Where(x => x.PixelWidth == x.PixelHeight && x.PixelWidth <= 256)
+                    .OrderByDescending(x => x.PixelWidth).ThenByDescending(x => x.Format.BitsPerPixel).FirstOrDefault();
+                if (frame == null || IsBlank(frame)) return null;
+                var copy = new WriteableBitmap(frame);
+                copy.Freeze();
+                return copy;
+            }
+            catch (Exception) { return null; } // Fall back to the Windows shell.
+        }
+
+        private static ImageSource LoadLarge(string path)
+        {
+            var ico = ShortcutArtwork(path);
+            if (ico != null && ico.PixelWidth >= 192) return ico;
+            var big = LoadIcon(path, out bool generic, true) as BitmapSource;
+            if (ico != null && (generic || big == null || ico.PixelWidth >= big.PixelWidth)) { big = ico; generic = false; }
+            if (big != null && !generic && big.PixelWidth >= 96) return Enhance(big);
+            var normal = LoadIconBest(path) as BitmapSource;
+            var best = !generic && big != null && (normal == null || big.PixelWidth > normal.PixelWidth) ? big : normal;
+            return best == null ? null : Enhance(best);
+        }
+
+        private static BitmapSource Enhance(BitmapSource source)
+        {
+            int size = source.PixelWidth;
+            if (size >= 160 || size != source.PixelHeight || size <= 0) return source;
+            try
+            {
+                var data = new byte[size * size * 4];
+                new FormatConvertedBitmap(source, PixelFormats.Pbgra32, null, 0).CopyPixels(data, size * 4, 0);
+                int target = Math.Min(256, size * 4);
+                var output = BitmapSource.Create(target, target, 96, 96, PixelFormats.Pbgra32, null,
+                    IconPixels.Enlarge(data, size, target), target * 4);
+                output.Freeze();
+                return output;
+            }
+            catch (Exception ex) { Log.Error("Icon scaling", ex); return source; }
+        }
+
+        private static BitmapSource TrimShellCanvas(BitmapSource src)
+        {
+            int size = src.PixelWidth;
+            if (size != src.PixelHeight || size > 256) return Shrink(src);
+            var pixels = new byte[size * size * 4];
+            new FormatConvertedBitmap(src, PixelFormats.Pbgra32, null, 0).CopyPixels(pixels, size * 4, 0);
+            var box = IconPixels.Artwork(pixels, size);
+            if (box.Size == 0) return null;
+            if (box.Size < size)
+                src = new WriteableBitmap(new CroppedBitmap(src, new Int32Rect(box.X, box.Y, box.Size, box.Size)));
+            src.Freeze();
+            return src;
+        }
+
         private static BitmapSource Shrink(BitmapSource src)
         {
             const int max = 128;
@@ -231,7 +318,7 @@ namespace NexusDock.Services
             return idx;
         }
 
-        private static ImageSource LoadIcon(string path, out bool generic)
+        private static ImageSource LoadIcon(string path, out bool generic, bool large = false)
         {
             generic = false;
             try
@@ -241,17 +328,22 @@ namespace NexusDock.Services
                 if (r == IntPtr.Zero) return null;
                 generic = info.iIcon == GenericIndex();
                 Guid iidImageList = new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
-                if (Native.SHGetImageList(Native.SHIL_EXTRALARGE, ref iidImageList, out IntPtr himl) != 0 || himl == IntPtr.Zero)
+                int list = large ? Native.SHIL_JUMBO : Native.SHIL_EXTRALARGE;
+                if (Native.SHGetImageList(list, ref iidImageList, out IntPtr himl) != 0 || himl == IntPtr.Zero)
                     return null;
-                IntPtr hIcon = Native.ImageList_GetIcon(himl, info.iIcon, 1 /* ILD_TRANSPARENT */);
-                if (hIcon == IntPtr.Zero) return null;
                 try
                 {
-                    var src = Imaging.CreateBitmapSourceFromHIcon(hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-                    if (IsBlank(src)) return null;
-                    return Shrink(src);
+                    IntPtr hIcon = Native.ImageList_GetIcon(himl, info.iIcon, 1 /* ILD_TRANSPARENT */);
+                    if (hIcon == IntPtr.Zero) return null;
+                    try
+                    {
+                        var src = Imaging.CreateBitmapSourceFromHIcon(hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        if (large) return TrimShellCanvas(src);
+                        return IsBlank(src) ? null : Shrink(src);
+                    }
+                    finally { Native.DestroyIcon(hIcon); }
                 }
-                finally { Native.DestroyIcon(hIcon); }
+                finally { Marshal.Release(himl); }
             }
             catch (Exception ex)
             {

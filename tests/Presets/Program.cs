@@ -173,3 +173,19 @@ Check(!watch.ShouldClose(true, 62000) && !watch.ShouldClose(false, 64000));
 Check(!watch.ShouldClose(true, 65000) && !watch.ShouldClose(false, 67000));
 Check(!watch.ShouldClose(false, 69999) && watch.ShouldClose(false, 70000));
 Console.WriteLine("Bookmark drop formats, browser routing, isolation, settings and primary exit checks passed.");
+
+// High-resolution shell images may contain a much smaller image in one corner.
+var canvas = new byte[256 * 256 * 4];
+Check(IconPixels.Artwork(canvas, 256).Size == 0);
+for (int y = 0; y < 48; y++)
+    for (int x = 0; x < 48; x++) canvas[(y*256+x)*4+3] = 255;
+Check(IconPixels.Artwork(canvas, 256) == (0,0,54));
+canvas[^1] = 255;
+Check(IconPixels.Artwork(canvas, 256) == (0,0,256));
+var flatImage = Enumerable.Repeat(new byte[] { 8, 65, 90, 128 }, 16).SelectMany(x => x).ToArray();
+var enlarged = IconPixels.Enlarge(flatImage, 4, 16);
+Check(enlarged.Length == 16*16*4 && enlarged.Select((v,i) => v == flatImage[i%4]).All(x => x));
+var edge = IconPixels.Enlarge(new byte[] { 0,0,0,0, 255,255,255,255, 0,0,0,0, 255,255,255,255 }, 2, 8);
+Check(edge[3] == 0 && edge[^1] == 255 && edge.Any(x => x > 0 && x < 255));
+Check(edge.Select((v,i) => v == edge[(i/4)*4+3]).All(x => x));
+Console.WriteLine("Icon transparency, sizing, padding and resampling checks passed.");

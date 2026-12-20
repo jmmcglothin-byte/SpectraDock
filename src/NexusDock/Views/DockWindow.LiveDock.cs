@@ -110,12 +110,21 @@ namespace NexusDock.Views
             popup.Closed += (_, _) => { if (_livePopup == popup) { _livePopup = null; _liveAction = null; } };
             var side = popup.Placement;
             bool lateral = side == PlacementMode.Right || side == PlacementMode.Left;
+            // Center on the clicked tab along the dock, but clear the entire host across it.
+            // The host root includes dock padding and the widest module (or detached panel).
+            var host = Window.GetWindow(anchor)?.Content as FrameworkElement ?? anchor;
+            var center = anchor.TranslatePoint(new Point(anchor.ActualWidth / 2, anchor.ActualHeight / 2), host);
+            popup.PlacementTarget = host;
+            popup.HorizontalOffset = popup.VerticalOffset = 0;
             popup.Placement = PlacementMode.Custom;
             popup.CustomPopupPlacementCallback = (size, target, offset) =>
             {
-                double x = (target.Width - size.Width) / 2, y = (target.Height - size.Height) / 2;
-                double left = -size.Width - 10, right = target.Width + 10;
-                double top = -size.Height - 10, bottom = target.Height + 10;
+                const double gap = 12;
+                double sx = target.Width / Math.Max(1, host.ActualWidth);
+                double sy = target.Height / Math.Max(1, host.ActualHeight);
+                double x = center.X * sx - size.Width / 2, y = center.Y * sy - size.Height / 2;
+                double left = -size.Width - gap * sx, right = target.Width + gap * sx;
+                double top = -size.Height - gap * sy, bottom = target.Height + gap * sy;
                 if (lateral)
                 {
                     bool toRight = side == PlacementMode.Right;
@@ -236,7 +245,7 @@ namespace NexusDock.Views
                 }
                 button.Loaded += async (_, _) =>
                 {
-                    try { logo.Source = await Task.Run(() => AppCatalog.GetIcon(app.Path)); }
+                    try { logo.Source = await Task.Run(() => AppCatalog.GetIcon(app.Path, cell.Pixels * dpi.DpiScaleX > 48 || cell.ColumnSpan == 2)); }
                     catch (Exception ex) { Log.Error("LiveDock icon", ex); }
                     if (logo.Source == null)
                     {
@@ -303,7 +312,7 @@ namespace NexusDock.Views
                 glass.SetBinding(Border.BackgroundProperty, new Binding("TintBrush") { Source = VM });
             else
                 glass.Background = new LinearGradientBrush(_primary, _accent, 32) { Opacity = .34 };
-            var shell = new Border { Background = Frozen(Color.FromRgb(9, 19, 35)), CornerRadius = new CornerRadius(13), Child = glass };
+            var shell = new Border { UseLayoutRounding = true, SnapsToDevicePixels = true, Background = Frozen(Color.FromRgb(9, 19, 35)), CornerRadius = new CornerRadius(13), Child = glass };
             shell.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) popup.IsOpen = false; };
             System.Windows.Documents.TextElement.SetFontFamily(shell, Ui.Font);
             System.Windows.Documents.TextElement.SetFontSize(shell, 13);
