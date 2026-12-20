@@ -442,10 +442,12 @@ namespace NexusDock.Views
                 UpdateService.CurrentBuild == 0, "Automatic checks require a published build.");
             Pills("Check every", new[] { "6", "12", "24" }, UpdateSummary.Hours(S.UpdateIntervalHours).ToString(),
                 v => { S.UpdateIntervalHours = int.Parse(v); UpdateOption(); }, v => v + " h");
+            Toggle("Wait for an unmetered connection", S.DeferMeteredUpdates, on => { S.DeferMeteredUpdates = on; UpdateOption(); },
+                "Pauses scheduled checks and installs when the connection is metered or unknown. Manual actions still work.");
             Group(!VisibleModule(ModuleIds.Updates), "Show Update Center above to enable these controls.", () =>
             {
                 Toggle("Applications via WinGet", S.CheckApplications, on => { S.CheckApplications = on; UpdateOption(); },
-                    "Lists eligible applications. Installation always requires your confirmation.");
+                    "Approve a specific version or opt in to idle updates for individual apps this session.");
                 Toggle("Microsoft Store", S.CheckStore, on => { S.CheckStore = on; UpdateOption(); },
                     "Checks Store apps visible to WinGet. Open the Store for the full list.");
                 Toggle("Windows updates", S.CheckWindows, on => { S.CheckWindows = on; UpdateOption(); });

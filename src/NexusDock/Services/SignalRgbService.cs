@@ -37,6 +37,7 @@ namespace NexusDock.Services
 
         private UdpClient _udp;
         private CancellationTokenSource _cts;
+        private int _nextEdge = 48, _nextCols, _nextRows;
         private Color[] _frame = new Color[MaxLeds];
         private DateTime _lastFrame = DateTime.MinValue;
         private readonly object _gate = new object();
@@ -82,29 +83,24 @@ namespace NexusDock.Services
                     // v2: 'N' 'X' 'D' 2 edge underglow rings glassCols glassRows rgb...
                     if (b.Length < 5 || b[0] != (byte)'N' || b[1] != (byte)'X' || b[2] != (byte)'D') continue;
                     int count, header;
-                    if (b[3] >= 2 && b.Length >= 9)
+                    if (b[3] == 2 && b.Length >= 9)
                     {
                         header = 9;
                         count = b[4] + b[5] + b[6] + b[7] * b[8];
                     }
-                    else { header = 5; count = b[4]; }
+                    else if (b[3] == 1) { header = 5; count = b[4]; }
+                    else continue;
                     if (count == 0 || b[4] == 0) { _lastFrame = DateTime.MinValue; FrameReceived?.Invoke(); continue; }
+                    if (!ValidFrame(count, header, b)) continue;
                     int proto = header == 9 ? 2 : 1;
-                    if (proto != Protocol || (proto == 2 && (b[7] != GlassCols || b[8] != GlassRows)))
+                    if (proto != Protocol || (proto == 2 && (b[7] != _nextCols || b[8] != _nextRows)))
                         Log.Info(proto == 2 ? $"SignalRGB add-on: 1.2.0 or later, Glass zone {b[7]}x{b[8]}" : "SignalRGB add-on: older version (no Glass zone)");
                     Protocol = proto;
                     lock (_gate)
                     {
-                        if (header == 9)
-                        {
-                            EdgeLeds = b[4];
-                            GlassCols = b[7]; GlassRows = b[8];
-                        }
-                        else
-                        {
-                            if (count > UnderglowLeds + RingLeds) EdgeLeds = count - UnderglowLeds - RingLeds;
-                            GlassCols = GlassRows = 0;
-                        }
+                        _nextEdge = header == 9 ? b[4] : count - UnderglowLeds - RingLeds;
+                        _nextCols = header == 9 ? b[7] : 0;
+                        _nextRows = header == 9 ? b[8] : 0;
                         for (int i = 0; i < Math.Min(count, MaxLeds); i++)
                         {
                             int o = header + i * 3;
@@ -121,9 +117,20 @@ namespace NexusDock.Services
             }
         }
 
+        private static bool ValidFrame(int count, int header, byte[] packet) =>
+            count <= MaxLeds && count >= 4 + UnderglowLeds + RingLeds && packet.Length >= header + count * 3 &&
+            (header == 5 || (packet[4] >= 4 && packet[5] == UnderglowLeds && packet[6] == RingLeds));
+
         public void CopyFrameTo(Color[] destination)
         {
-            lock (_gate) Array.Copy(_frame, destination, MaxLeds);
+            // Publish layout and colors together on the rendering thread.
+            lock (_gate)
+            {
+                EdgeLeds = _nextEdge;
+                GlassCols = _nextCols;
+                GlassRows = _nextRows;
+                Array.Copy(_frame, destination, MaxLeds);
+            }
         }
 
         // ---------- plugin install ----------

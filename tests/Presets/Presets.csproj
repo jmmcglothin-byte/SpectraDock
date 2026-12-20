@@ -9,6 +9,7 @@
     <Compile Include="../../src/NexusDock/Services/SettingsStore.cs" />
     <Compile Include="../../src/NexusDock/Services/WindowsUpdateStatus.cs" />
     <Compile Include="../../src/NexusDock/Services/UpdateSummary.cs" />
+    <Compile Include="../../src/NexusDock/Services/CenterActivity.cs" />
     <Compile Include="../../src/NexusDock/Services/PackageUpdates.cs" />
     <Compile Include="../../src/NexusDock/Services/WindowsUpdateReader.cs" />
     <Compile Include="../../src/NexusDock/Services/DockPreset.cs" />

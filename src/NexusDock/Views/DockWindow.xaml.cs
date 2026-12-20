@@ -122,6 +122,7 @@ namespace NexusDock.Views
             _downloads.Finished += path => Dispatcher.BeginInvoke(new Action(() =>
             {
                 UpdateDownloadsBadge();
+                if (S.ShowDownloads) RecordNotice("Downloads", "Download finished · " + System.IO.Path.GetFileName(path));
                 if (S.ShowDownloads && S.DownloadPulse) { _pulseUntilMs = _neonClock.ElapsedMilliseconds + 1600; EnsureRenderLoop(); }
             }));
             _downloads.Start();
@@ -2100,6 +2101,8 @@ namespace NexusDock.Views
         private void OnGameEntered()
         {
             _stopAfterCurrent = true;
+            _later.GameStarted();
+            _windowsTimer.Stop();
             CloseLiveDock();
             // Behind-windows mode: the full-screen app already covers the dock, so don't hide it (no pop-back-in later).
             if (S.DockOnTop && !_altTabOn)
@@ -2382,12 +2385,18 @@ namespace NexusDock.Views
         /// <summary>A notification that does something when it's clicked.</summary>
         public void NotifyClick(string text, Action onClick)
         {
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => NotifyClick(text, onClick))); return; }
+            if (!text.StartsWith("Update Center ·") && !text.StartsWith("You have snoozed")) RecordNotice("SpectraDock", text);
+            if (_game.Active) return;
             try { _tray?.ShowBalloonTip(8000, "SpectraDock", text, WinForms.ToolTipIcon.Info); _balloonAction = onClick; }
             catch { }
         }
 
         public void Notify(string text, bool warning = false)
         {
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => Notify(text, warning))); return; }
+            RecordNotice(warning ? "Alert" : "SpectraDock", text);
+            if (_game.Active) return;
             _balloonAction = null;
             try { _tray?.ShowBalloonTip(4000, "SpectraDock", text, warning ? WinForms.ToolTipIcon.Warning : WinForms.ToolTipIcon.None); }
             catch { }
@@ -2413,7 +2422,10 @@ namespace NexusDock.Views
                 string report = $"Dock process (PID {self.Id}) · excludes sensor helper\n" +
                     $"Working set   {self.WorkingSet64 / 1048576.0:F1} MiB\nPrivate bytes   {self.PrivateMemorySize64 / 1048576.0:F1} MiB\n" +
                     $"Managed memory   {GC.GetTotalMemory(false) / 1048576.0:F1} MiB\nCached icons   {AppCatalog.CachedIcons}\n" +
-                    $"Lighting loop   {(_renderLoopOn ? "running" : "paused")}\nSensor helper   {SensorStatus}";
+                    $"Lighting loop   {(_renderLoopOn ? "running" : "paused")}\nSensor helper   {SensorStatus}\n" +
+                    $"Update Center   {(_installingApps ? _appProgress : AnyBusy ? "Checking" : _networkPaused ? "Waiting for network" : "Idle")}\n" +
+                    $"Scheduled apps   {_later.Approved.Length} · Auto permissions   {_later.Automatic.Count}\n" +
+                    $"Notifications   {_activity.Items.Count} of 60";
                 MessageBox.Show(report, "SpectraDock performance", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
             menu.Items.Add("Edit layout (move, detach, combine modules)", null, (s, e) => Dispatcher.Invoke(() => SetEditMode(true)));

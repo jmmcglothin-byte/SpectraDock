@@ -44,7 +44,7 @@ public partial class DockWindow
             var found = await Task.Run(PackageUpdates.CheckStore);
             if (WantsStore) _store = found;
         }
-        finally { _storeChecking = false; UpdateCenterChanged(); }
+        finally { _storeChecking = false; UpdateCenterChanged(); ScheduleWindowsCheck(); }
     }
 
     private void OpenStore(string id = null)
@@ -97,7 +97,10 @@ public partial class DockWindow
         if (_windowsStopped) return;
         _windowsEnabled = !S.HiddenModules.Contains(ModuleIds.Updates);
         S.ExcludedUpdates ??= new();
-        if (!WantsApps) { _pickingConfirmation = null; _packages = null; _pickedPackages.Clear(); _stopAfterCurrent = true; }
+        if (!S.DeferMeteredUpdates) { _networkPaused = false; _retryNetwork = default; }
+        if (!WantsApps) { _later.Reset(); _pickingConfirmation = null; _packages = null; _pickedPackages.Clear(); _stopAfterCurrent = true; }
+        if (!S.GameModeEnabled && _later.AfterGame) _later.Cancel();
+        if (!_windowsEnabled) { _activity.Clear(); _lastReport = null; }
         if (!WantsStore) _store = null;
         string config = $"{S.CheckStore}/{S.CheckDrivers}/{S.CheckApplications}/{_windowsEnabled}/{S.CheckWindows}/{S.AutoUpdateCheck}/{S.UpdateIntervalHours}";
         if (!_configured || _configuration != config)
@@ -126,6 +129,7 @@ public partial class DockWindow
     {
         _windowsStopped = true;
         _windowsEnabled = false;
+        _later.Reset();
         _windowsTimer.Stop();
         _windowsTimer.Tick -= WindowsCheckDue;
     }
@@ -133,24 +137,33 @@ public partial class DockWindow
     private void ScheduleWindowsCheck()
     {
         _windowsTimer.Stop();
-        if (_windowsStopped || !HasSources || _scanActive || _game.Active) return;
-        var due = _windowsDue;
-        if (!_installingApps && !_packageChecking && !_storeChecking && S.WindowsUpdateAlerts && S.WindowsUpdateReminder is DateTimeOffset remind && remind < due)
-            due = remind;
-        var delay = due - DateTimeOffset.UtcNow;
-        _windowsTimer.Interval = delay < TimeSpan.FromSeconds(2) ? TimeSpan.FromSeconds(2) : delay;
+        if (_windowsStopped || _dispatching || _game.Active) return;
+        DateTimeOffset? next = _windowsEnabled ? _activity.Next : null;
+        if (HasSources && !_scanActive && !_installingApps && !_packageChecking && !_storeChecking && !_readingDetails)
+        {
+            var due = _windowsDue;
+            if (S.WindowsUpdateAlerts && S.WindowsUpdateReminder is DateTimeOffset remind && remind < due) due = remind;
+            if (HasDeferred && _nextAttempt < due) due = _nextAttempt;
+            if (_retryNetwork > due) due = _retryNetwork;
+            if (!next.HasValue || due < next) next = due;
+        }
+        if (!next.HasValue) return;
+        var delay = next.Value - DateTimeOffset.UtcNow;
+        _windowsTimer.Interval = delay < TimeSpan.FromSeconds(2) ? TimeSpan.FromSeconds(2) :
+            delay > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1) : delay;
         _windowsTimer.Start();
     }
 
     private void WindowsCheckDue(object sender, EventArgs e)
     {
         _windowsTimer.Stop();
-        if (!_game.Active) _ = ScanCenter(false);
+        _ = DispatchCenter();
     }
 
     private void ResumeUpdateCenter()
     {
         if (_windowsStopped || !_configured) return;
+        _later.GameEnded(DateTimeOffset.UtcNow);
         var summary = Summary();
         if (summary.Pending && summary.Signature != _windowsNotified)
             _windowsDue = DateTimeOffset.UtcNow.AddSeconds(15);
@@ -183,6 +196,7 @@ public partial class DockWindow
             await Task.WhenAll(jobs);
             if (_windowsStopped) return;
             var summary = Summary();
+            RecordReport();
             var now = DateTimeOffset.UtcNow;
             bool announce = summary.ShouldNotify(S.WindowsUpdateAlerts, _game.Active, now,
                 S.WindowsUpdateReminder, _windowsNotified);
@@ -252,6 +266,7 @@ public partial class DockWindow
         finally
         {
             _windowsBusy = _windowsSlow = false;
+            ScheduleWindowsCheck();
             UpdateCenterChanged();
         }
     }
@@ -260,14 +275,16 @@ public partial class DockWindow
     {
         var status = Summary();
         string label = "Update Center · " + (AnyBusy ? "Checking…" : status.Label);
+        int unread = _activity.Unread;
+        if (unread > 0) label += $" · {unread} unread";
         ModUpdates.ToolTip = label;
         System.Windows.Automation.AutomationProperties.SetName(ModUpdates, label);
-        WindowsBadgeText.Text = status.Badge;
-        WindowsBadge.Visibility = status.Badge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WindowsBadgeText.Text = status.Badge.Length == 0 && unread > 0 ? "•" : status.Badge;
+        WindowsBadge.Visibility = WindowsBadgeText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         WindowsBadge.Background = status.Restart ? Brushes.Orange :
             status.Incomplete && !status.Pending ? Brushes.Salmon : Brushes.DeepSkyBlue;
         bool grouped = S.Panels.Any(p => p.Modules.Contains(ModuleIds.Updates) && p.Modules.Count > 1);
-        bool hide = S.WindowsUpdateOnlyPending && !status.Pending && !status.Incomplete && !AnyBusy &&
+        bool hide = unread == 0 && _later.Approved.Length == 0 && S.WindowsUpdateOnlyPending && !status.Pending && !status.Incomplete && !AnyBusy &&
                     !_editMode && _refreshWindowsPopup == null && grouped;
         ModUpdates.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         UpdateSeparators();
@@ -306,7 +323,8 @@ public partial class DockWindow
         var shell = DockPopupShell(popup, scroll);
         popup.Child = shell;
 
-        string expanded = _installingApps ? "Applications" : "";
+        string expanded = _openActivity ? "Notifications" : _installingApps ? "Applications" : "";
+        _openActivity = false;
         void Draw()
         {
             panel.Children.Clear();
@@ -343,6 +361,7 @@ public partial class DockWindow
             Link(controls, _scanActive ? "Checking…" : "Check all online", () => _ = ScanCenter(true)).IsEnabled =
                 HasSources && !_scanActive && !AnyBusy;
             Link(controls, "Settings", () => { popup.IsOpen = false; OpenSettings("UpdateCenter"); });
+            if (_networkPaused) Line("Scheduled updates paused · Waiting for an unmetered connection. Manual checks may use data.", 12, Brushes.Orange);
             if (!HasSources) Line("Enable sources in Update Center settings.");
             else if (aggregate.Incomplete) Line("Some results are incomplete. Expand a category for details.", 12, Ui.Danger);
             else if (aggregate.Pending) Line(aggregate.Label, 14, Ui.Text);
@@ -370,6 +389,8 @@ public partial class DockWindow
                 return expanded == name;
             }
             _liveAction = null;
+            if (Section("Notifications", $"{_activity.Unread} unread · {_activity.Items.Count} this session"))
+                ActivityPane(panel);
             if (S.AutoUpdateCheck && Section("SpectraDock", _dockChecking ? "Checking official releases…" :
                 _pendingUpdate != null ? _pendingUpdate.Version + " available" :
                 _dockCheckFailed ? "Check unavailable" : _dockChecked == null ? "Not checked yet" : "No newer official release"))
@@ -384,7 +405,7 @@ public partial class DockWindow
                     _ = CheckForUpdatesAsync(true);
                 }).IsEnabled = !_dockChecking && UpdateService.CurrentBuild > 0;
             }
-            if (WantsApps && Section("Applications", AppSummary)) ApplicationPane(panel);
+            if (WantsApps && Section("Applications", _later.Approved.Length > 0 ? $"{_later.Approved.Length} scheduled" : AppSummary)) ApplicationPane(panel);
             if (WantsStore && Section("Microsoft Store", _storeChecking ? "Checking…" :
                 _store == null ? "Not checked yet" : _store.Items.Length > 0 ? $"{_store.Items.Length} available" :
                 _store.Problem != null ? "Check the Store directly" : "No updates reported by WinGet"))
@@ -483,6 +504,6 @@ public partial class DockWindow
         Draw();
         popup.IsOpen = true;
         AnimatePanel(shell, side);
-        if (HasSources && !_scanActive && !AnyBusy && ((WantsStore && _store == null) || (WantsWindows && _windowsStatus == null) || (WantsApps && _packages == null) || (S.AutoUpdateCheck && _dockChecked == null))) _ = ScanCenter(false);
+        if (!S.DeferMeteredUpdates && !_game.Active && HasSources && !_scanActive && !AnyBusy && ((WantsStore && _store == null) || (WantsWindows && _windowsStatus == null) || (WantsApps && _packages == null) || (S.AutoUpdateCheck && _dockChecked == null))) _ = ScanCenter(false);
     }
 }

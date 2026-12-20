@@ -26,6 +26,7 @@ internal static class UpdateCenterChecks
 
     internal static void Run()
     {
+        SchedulingChecks();
         var agent = new Agent();
         object Factory(string name) => name is "Microsoft.Update.Session" or "Microsoft.Update.SystemInfo"
             ? agent : throw new Exception(name);
@@ -123,5 +124,49 @@ internal static class UpdateCenterChecks
         Require(!preset.Encode().Contains("WindowsUpdateReminder"));
         Require(preset.Layout.Panels.Last().Modules.Single() == ModuleIds.Updates);
         Console.WriteLine("Windows Update Center checks passed for cached and online reads, notices, restart, errors, reminders and layout migration.");
+    }
+
+    private static void SchedulingChecks()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var app = new PackageOffer("Demo", "Example.Demo", "1", "2");
+        var jobs = new[] { app };
+        var next = new[] { app with { Available = "3" } };
+        var plans = new DeferredUpdates();
+        Require(plans.Ready(jobs, now, true, false, true).Length == 0);
+        plans.Schedule(jobs, false);
+        Require(plans.Ready(jobs, now, false, false, true).Length == 0);
+        Require(plans.Ready(jobs, now, true, false, true).Single() == app);
+        Require(plans.Ready(next, now, true, false, true).Length == 0);
+        Require(plans.Ready(jobs, now, true, true, true).Length == 0);
+        Require(plans.Ready(jobs, now, true, false, false).Length == 0);
+        plans.Schedule(jobs, true);
+        Require(plans.Ready(jobs, now, true, false, true).Length == 0);
+        plans.GameEnded(now);
+        Require(plans.Ready(jobs, now.AddSeconds(119), false, false, true).Length == 0);
+        Require(plans.Ready(jobs, now.AddMinutes(2), false, false, true).Single() == app);
+        plans.GameStarted();
+        Require(plans.Ready(jobs, now.AddMinutes(5), true, false, true).Length == 0);
+        plans.Cancel();
+        plans.Automatic.Add(app.Id);
+        Require(plans.Ready(jobs, now, true, false, true).Single() == app);
+        plans.Attempted.Add(app.Key);
+        Require(plans.Ready(jobs, now, true, false, true).Length == 0);
+        Require(plans.Ready(next, now, true, false, true).Single() == next[0]);
+        plans.Reset();
+        Require(plans.Ready(next, now, true, false, true).Length == 0);
+        var history = new CenterActivity();
+        Require(history.Next == null);
+        for (int i = 0; i < 65; i++) history.Add("Apps", i.ToString(), now);
+        history.Add("Apps", "64", now);
+        Require(history.Unread == 60 && history.Items.Last().Message == "5");
+        history.Items[0].SnoozedUntil = now.AddHours(1);
+        Require(history.Next == now.AddHours(1) && history.Unread == 59 && history.Wake(now) == 0);
+        Require(history.Wake(now.AddHours(1)) == 1 && history.Next == null);
+        history.Dismiss(history.Items[0]);
+        Require(history.Unread == 59);
+        history.Clear();
+        Require(history.Unread == 0);
+        Console.WriteLine("Idle, Game Mode, version consent, session permissions and notification history checks passed.");
     }
 }
