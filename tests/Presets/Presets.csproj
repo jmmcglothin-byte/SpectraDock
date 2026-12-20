@@ -7,6 +7,8 @@
   <ItemGroup>
     <Compile Include="../../src/NexusDock/Models/Settings.cs" />
     <Compile Include="../../src/NexusDock/Services/SettingsStore.cs" />
+    <Compile Include="../../src/NexusDock/Services/WindowsUpdateStatus.cs" />
+    <Compile Include="../../src/NexusDock/Services/WindowsUpdateReader.cs" />
     <Compile Include="../../src/NexusDock/Services/DockPreset.cs" />
     <Compile Include="../../src/NexusDock/Services/Bookmarks.cs" />
     <Compile Include="../../src/NexusDock/Services/IconPixels.cs" />

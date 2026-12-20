@@ -1,0 +1,75 @@
+using NexusDock.Models;
+using NexusDock.Services;
+
+internal static class UpdateCenterChecks
+{
+    // No actual system changes, network traffic or dependency on a runner's patches.
+    internal sealed class Agent
+    {
+        public bool RebootRequired { get; set; }
+        public bool Online { get; set; }
+        public string ClientApplicationID { get; set; }
+        public Agent CreateUpdateSearcher() => this;
+        public int ResultCode { get; set; } = 2;
+        public List<object> Updates { get; } = new();
+        public Agent Search(string query)
+        {
+            if (query != "IsInstalled=0 and IsHidden=0") throw new Exception(query);
+            return this;
+        }
+    }
+
+    private static void Require(bool value, [System.Runtime.CompilerServices.CallerArgumentExpression("value")] string test = "")
+    {
+        if (!value) throw new Exception("Update Center check failed: " + test);
+    }
+
+    internal static void Run()
+    {
+        var agent = new Agent();
+        object Factory(string name) => name is "Microsoft.Update.Session" or "Microsoft.Update.SystemInfo"
+            ? agent : throw new Exception(name);
+        var now = DateTimeOffset.UtcNow;
+        var clear = WindowsUpdateReader.Read(false, Factory);
+        Require(!agent.Online && !clear.Incomplete && !clear.Pending && clear.Badge == "");
+        Require(clear.HideIcon(true, false, false, true));
+        Require(!clear.HideIcon(true, true, false, true) && !clear.HideIcon(true, false, true, true));
+        Require(!clear.HideIcon(true, false, false, false));
+        agent.Updates.Add(new { Title="A", Description="First", Identity=new { UpdateID="a" }, IsDownloaded=true });
+        agent.Updates.Add(new { Title="B", Description="Second", Identity=new { UpdateID="b" }, IsDownloaded=false });
+        var available = WindowsUpdateReader.Read(true, Factory);
+        Require(agent.Online && available.Badge == "2" && available.Items[0].Downloaded && !available.Incomplete);
+        Require(available.ShouldNotify(true, false, now, null, null));
+        Require(!available.ShouldNotify(true, true, now, null, null));
+        Require(!available.ShouldNotify(false, false, now, null, null));
+        Require(!available.ShouldNotify(true, false, now, now.AddHours(1), null));
+        Require(available.ShouldNotify(true, false, now, now, available.Signature));
+        agent.Updates.Reverse();
+        Require(!WindowsUpdateReader.Read(false, Factory).ShouldNotify(true, false, now, null, available.Signature));
+        agent.RebootRequired = true;
+        agent.Updates.Clear();
+        var reboot = WindowsUpdateReader.Read(false, Factory);
+        Require(reboot.Badge == "!" && reboot.Pending && reboot.ShouldNotify(true, false, now, null, available.Signature));
+        agent.ResultCode = 3;
+        agent.RebootRequired = false;
+        var partial = WindowsUpdateReader.Read(false, Factory);
+        Require(partial.Incomplete && partial.Badge == "?" && !partial.HideIcon(true, false, false, true));
+        var unavailable = WindowsUpdateReader.Read(false, _ => throw new UnauthorizedAccessException());
+        Require(unavailable.Incomplete && !unavailable.Pending && !unavailable.ShouldNotify(true, false, now, null, null));
+
+        var settings = Settings.CreateDefault();
+        SettingsStore.NormalizeLayout(settings);
+        Require(settings.Panels.Single().Modules.Count(m => m == ModuleIds.Updates) == 1);
+        var old = DockPreset.Capture(settings);
+        old.Layout.Panels.Single().Modules.Remove(ModuleIds.Updates);
+        var upgraded = DockPreset.Parse(old.Encode());
+        Require(upgraded.Layout.HiddenModules.Contains(ModuleIds.Updates));
+        settings.Panels.Single().Modules.Remove(ModuleIds.Updates);
+        settings.Panels.Add(new PanelLayout { Modules = new() { ModuleIds.Updates } });
+        settings.WindowsUpdateReminder = now;
+        var preset = DockPreset.Capture(settings);
+        Require(!preset.Encode().Contains("WindowsUpdateReminder"));
+        Require(preset.Layout.Panels.Last().Modules.Single() == ModuleIds.Updates);
+        Console.WriteLine("Windows Update Center checks passed for cached and online reads, notices, restart, errors, reminders and layout migration.");
+    }
+}

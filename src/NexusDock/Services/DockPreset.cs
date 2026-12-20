@@ -50,7 +50,7 @@ internal sealed class DockPreset
             Require(l.PopoutIconScale == PopoutLayout.ClampScale(l.PopoutIconScale));
             Require(l.LiveDockIconSize is >= 24 and <= 96);
             Require(l.IconSize is >= 32 and <= 64 && l.DockScale is >= .7 and <= 1.5);
-            Require(l.Panels is { Count: > 0 and <= 10 } && l.HiddenModules != null);
+            Require(l.Panels is { Count: > 0 and <= 11 } && l.HiddenModules != null);
             var ids = new HashSet<string>();
             foreach (var a in l.Panels)
             {
@@ -60,6 +60,9 @@ internal sealed class DockPreset
                     Require(Math.Abs(v) < 1000000);
             }
             Require(l.Panels.Count(a => a.IsMain) == 1);
+            // First-generation presets have no Update Center. Preserve the saved layout.
+            if (!l.HiddenModules.Contains(ModuleIds.Updates) && !l.Panels.Any(a => a.Modules.Contains(ModuleIds.Updates)))
+                l.HiddenModules.Add(ModuleIds.Updates);
             var modules = l.Panels.SelectMany(a => a.Modules).Concat(l.HiddenModules).ToArray();
             Require(modules.Length == ModuleIds.All.Length && new HashSet<string>(modules).SetEquals(ModuleIds.All));
         }

@@ -40,6 +40,7 @@ namespace NexusDock.Views
             _moduleElements[ModuleIds.Running] = ModRunning;
             _moduleElements[ModuleIds.Connections] = ModConnections;
             _moduleElements[ModuleIds.Downloads] = ModDownloads;
+            _moduleElements[ModuleIds.Updates] = ModUpdates;
             _moduleElements[ModuleIds.Tools] = ModTools;
             _moduleElements[ModuleIds.Start] = ModStart;
             MainStack.Children.Clear();
@@ -216,6 +217,7 @@ namespace NexusDock.Views
         public void SetEditMode(bool on)
         {
             _editMode = on;
+            PaintUpdateBadge();
             foreach (var f in _frames.Values) f.EditMode = on;
             foreach (var p in _floats.Values) p.EditMode = on;
             MainStack.MinWidth = on ? 140 : 0;
@@ -291,7 +293,7 @@ namespace NexusDock.Views
                 foreach (var p in S.Panels) p.Modules.Remove(frame.ModuleId);
                 if (!S.HiddenModules.Contains(frame.ModuleId)) S.HiddenModules.Add(frame.ModuleId);
                 LayoutChanged();
-                Notify(ModuleIds.Title(frame.ModuleId) + " hidden. Bring it back from Settings → Layout.");
+                Notify(ModuleIds.Title(frame.ModuleId) + " hidden. Bring it back from Settings → Modules.");
             };
             stack.Children.Add(hide);
             var detach = MenuButton("", "Detach into its own panel");

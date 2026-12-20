@@ -147,7 +147,7 @@ namespace NexusDock.Views
             ("Welcome", "Quick setup", "\uE768", "first run guided wizard"),
             ("Appearance", "Appearance", "\uE790", "themes presets import export wallpaper colors palette surface glass frosted opacity transparency border motion glow strength hover animate icons on animation speed tint softness primary accent secondary effect style flat"),
             ("Layout", "Layout", "\uF0E2", "position screen edge dock size scale main window behavior show during orientation vertical horizontal monitors windows taskbar always on top alt+tab alt tab"),
-            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels size reset media connections network downloads"),
+            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels size reset media connections network downloads windows update center restart alerts reminders"),
             ("#", "Launchers", "", ""),
             ("Apps", "Apps & lists", "\uE71D", "pinned icon size contextual switching scheduled tabs labels bookmarks primary browser running include background window previews on hover top used automatic switch on app focus names"),
             ("MiniDocks", "Mini docks", "\uE8FD", "minidock popout use global default icon size scale scaling launch all highlight primary app companions show names gauges"),
@@ -422,6 +422,23 @@ namespace NexusDock.Views
                 SliderRow(names + " size", 50, 200, Math.Round(panel.Scale * 100), v => $"{v:0}%",
                     v => { panel.Scale = v / 100; _dock.LayoutChanged(); });
             }
+            SubSection("Update Center");
+            Group(!VisibleModule(ModuleIds.Updates), "Show Update Center above to enable Windows update checks.", () =>
+            {
+                Toggle("Notify me about Windows updates", S.WindowsUpdateAlerts, on =>
+                {
+                    S.WindowsUpdateAlerts = on;
+                    if (!on) S.WindowsUpdateReminder = null;
+                    _dock.SaveSettings();
+                    _dock.ConfigureUpdateCenter();
+                }, "Checks local Windows records every six hours. Game mode defers notifications during full-screen play.");
+                Toggle("Hide the icon when clear", S.WindowsUpdateOnlyPending, on =>
+                {
+                    S.WindowsUpdateOnlyPending = on;
+                    _dock.SaveSettings();
+                    _dock.ConfigureUpdateCenter();
+                }, "The icon stays visible in edit mode and when alone on a panel.");
+            });
             SubSection("Downloads");
             Locked(Toggle("Pulse the border on download", S.DownloadPulse,
                 v => { S.DownloadPulse = v; _dock.SaveSettings(); }),
@@ -951,7 +968,7 @@ namespace NexusDock.Views
             SubSection("Startup");
             Toggle("Start SpectraDock with Windows", StartupService.StartsWithWindows(), v => { StartupService.SetStartWithWindows(v); S.StartWithWindows = v; Changed(); });
 
-            SubSection("Updates");
+            SubSection("SpectraDock updates");
             _root.Children.Add(new TextBlock
             {
                 Text = (UpdateService.CurrentBuild > 0 ? $"You're running {Log.BuildLabel}." : "This is a local test build, so it doesn't update itself.")

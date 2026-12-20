@@ -141,12 +141,12 @@ namespace NexusDock.Models
     public static class ModuleIds
     {
         public const string Gauges = "gauges", Tabs = "tabs", Apps = "apps", Media = "media", Running = "running",
-            Connections = "connections", Downloads = "downloads", Tools = "tools", Start = "start";
-        public static readonly string[] All = { Gauges, Tabs, Apps, Media, Running, Connections, Downloads, Tools, Start };
+            Connections = "connections", Downloads = "downloads", Updates = "windowsUpdates", Tools = "tools", Start = "start";
+        public static readonly string[] All = { Gauges, Tabs, Apps, Media, Running, Connections, Downloads, Updates, Tools, Start };
         public static string Title(string id) => id switch
         {
             Gauges => "Gauges", Tabs => "List tabs", Apps => "Apps", Media => "Media", Running => "Running apps",
-            Connections => "Connections", Downloads => "Downloads", Tools => "Tools", Start => "Start", _ => id
+            Connections => "Connections", Downloads => "Downloads", Updates => "Update Center", Tools => "Tools", Start => "Start", _ => id
         };
     }
 
@@ -222,6 +222,9 @@ namespace NexusDock.Models
         public bool ContextAware { get; set; } = true;
         public List<PanelLayout> Panels { get; set; } = new List<PanelLayout>();
         public List<string> HiddenModules { get; set; } = new List<string>();
+        public bool WindowsUpdateAlerts { get; set; } = true;
+        public bool WindowsUpdateOnlyPending { get; set; }
+        public DateTimeOffset? WindowsUpdateReminder { get; set; }
         public bool ShowDownloads { get; set; } = true;
         public bool DownloadPulse { get; set; } = true;
         public DateTime DownloadsSeen { get; set; } = DateTime.Now;

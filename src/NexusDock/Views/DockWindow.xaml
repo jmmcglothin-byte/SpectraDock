@@ -241,6 +241,19 @@
                 </Button>
             </StackPanel>
 
+            <Button x:Name="ModUpdates" Style="{StaticResource ToolButton}" Click="UpdateCenter_Click"
+                    ToolTip="Windows Update" AutomationProperties.Name="Windows Update">
+                <Grid Width="28" Height="28">
+                    <TextBlock Text="&#xE895;" FontFamily="{StaticResource Glyphs}" FontSize="17"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Border x:Name="WindowsBadge" CornerRadius="7" MinWidth="14" Height="14" Padding="3,0"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+                        <TextBlock x:Name="WindowsBadgeText" Foreground="#081426" FontSize="9" FontWeight="Bold"
+                                   FontFamily="Segoe UI" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Border>
+                </Grid>
+            </Button>
+
             <!-- Tools -->
             <StackPanel x:Name="ModTools" Orientation="{Binding (c:DockLayout.Orientation), RelativeSource={RelativeSource Self}}" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Button x:Name="ExplorerButton" Style="{StaticResource ToolButton}" Content="&#xEC50;" Click="Explorer_Click"

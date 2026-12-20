@@ -398,3 +398,5 @@ Console.WriteLine("WebP transparency, animation, timing, static mode and invalid
 Console.WriteLine("Bundled Predecessor animation, global app overrides and restore passed.");
 
 ProfileChecks.Run();
+
+UpdateCenterChecks.Run();

@@ -413,6 +413,7 @@ namespace NexusDock.Views
 
             _taskbar.Apply(S.AutoHideTaskbar, S.KeepTaskbarHidden);
             _game.SetEnabled(S.GameModeEnabled);
+            ConfigureUpdateCenter();
             ApplyLayer();
 
             if (S.SignalRgbEnabled) { _srgb.Start(); EnsurePlugin(); }
@@ -2131,6 +2132,7 @@ namespace NexusDock.Views
 
         private void OnGameExited()
         {
+            ResumeUpdateCenter();
             _overlay?.Hide();
             if (!_hiddenByUser)
             {
@@ -2416,7 +2418,7 @@ namespace NexusDock.Views
                 MessageBox.Show(report, "SpectraDock performance", MessageBoxButton.OK, MessageBoxImage.Information);
             }));
             menu.Items.Add("Edit layout (move, detach, combine modules)", null, (s, e) => Dispatcher.Invoke(() => SetEditMode(true)));
-            _updateMenuItem = (WinForms.ToolStripMenuItem)menu.Items.Add("Check for updates", null, (s, e) => Dispatcher.Invoke(() => _ = CheckForUpdatesAsync(true)));
+            _updateMenuItem = (WinForms.ToolStripMenuItem)menu.Items.Add("Check for SpectraDock updates", null, (s, e) => Dispatcher.Invoke(() => _ = CheckForUpdatesAsync(true)));
             menu.Items.Add("\u2615  Buy me a coffee", null, (s, e) => UpdateService.OpenCoffee());
             menu.Items.Add(new WinForms.ToolStripSeparator());
             menu.Items.Add("Quit SpectraDock", null, (s, e) => Dispatcher.Invoke(Quit));
@@ -2436,6 +2438,7 @@ namespace NexusDock.Views
 
         public void Cleanup()
         {
+            StopUpdateCenter();
             _stoppingScenes = true;
             SyncEffects();
             CloseLiveDock();

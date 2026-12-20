@@ -119,7 +119,7 @@ namespace NexusDock.Views
                     SettingsButton.ToolTip = $"SpectraDock {_pendingUpdate.Version} is ready: click to see it";
                 }
                 if (_updateMenuItem != null)
-                    _updateMenuItem.Text = waiting && _pendingUpdate != null ? $"Install update ({_pendingUpdate.Version})" : "Check for updates";
+                    _updateMenuItem.Text = waiting && _pendingUpdate != null ? $"Install update ({_pendingUpdate.Version})" : "Check for SpectraDock updates";
             }
             catch (Exception ex) { Log.Error("Update marker", ex); }
         }

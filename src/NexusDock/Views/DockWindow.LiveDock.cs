@@ -100,7 +100,7 @@ namespace NexusDock.Views
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
         }
 
-        private void OpenLiveDock(FrameworkElement anchor, AppList group)
+        private Popup OpenDockPopup(FrameworkElement anchor, out PlacementMode side)
         {
             CloseLiveDock();
             CloseRecentPopup();
@@ -108,7 +108,8 @@ namespace NexusDock.Views
             _livePopup = popup;
             if (!SystemParameters.ClientAreaAnimation) popup.PopupAnimation = PopupAnimation.None;
             popup.Closed += (_, _) => { if (_livePopup == popup) { _livePopup = null; _liveAction = null; } };
-            var side = popup.Placement;
+            side = popup.Placement;
+            var edge = side;
             bool lateral = side == PlacementMode.Right || side == PlacementMode.Left;
             // Center on the clicked tab along the dock, but clear the entire host across it.
             // The host root includes dock padding and the widest module (or detached panel).
@@ -127,19 +128,48 @@ namespace NexusDock.Views
                 double top = -size.Height - gap * sy, bottom = target.Height + gap * sy;
                 if (lateral)
                 {
-                    bool toRight = side == PlacementMode.Right;
+                    bool toRight = edge == PlacementMode.Right;
                     return new[] {
                         new CustomPopupPlacement(new Point(toRight ? right : left, y), PopupPrimaryAxis.Vertical),
                         new CustomPopupPlacement(new Point(toRight ? left : right, y), PopupPrimaryAxis.Vertical)
                     };
                 }
-                bool above = side == PlacementMode.Top;
+                bool above = edge == PlacementMode.Top;
                 return new[] {
                     new CustomPopupPlacement(new Point(x, above ? top : bottom), PopupPrimaryAxis.Horizontal),
                     new CustomPopupPlacement(new Point(x, above ? bottom : top), PopupPrimaryAxis.Horizontal)
                 };
             };
 
+            return popup;
+        }
+
+        private Border DockPopupShell(Popup popup, UIElement panel)
+        {
+            var glass = new Border
+            {
+                Padding = new Thickness(1.5), CornerRadius = new CornerRadius(13),
+                Child = new Border { Background = Frozen(Color.FromArgb(85, 3, 10, 25)), CornerRadius = new CornerRadius(12), Child = panel }
+            };
+            // Share the dock's live glass bitmap, including the SignalRGB glass zone.
+            if (IsFrosted || IsFlat)
+                glass.SetBinding(Border.BackgroundProperty, new Binding("TintBrush") { Source = VM });
+            else
+                glass.Background = new LinearGradientBrush(_primary, _accent, 32) { Opacity = .34 };
+            var layers = new Grid();
+            layers.Children.Add(glass);
+            layers.Children.Add(NeonGlow.Mirror(13));
+            layers.Children.Add(NeonCore.Mirror(13));
+            var shell = new Border { UseLayoutRounding = true, SnapsToDevicePixels = true, Background = Frozen(Color.FromRgb(9, 19, 35)), CornerRadius = new CornerRadius(13), Child = layers };
+            shell.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) popup.IsOpen = false; };
+            System.Windows.Documents.TextElement.SetFontFamily(shell, Ui.Font);
+            System.Windows.Documents.TextElement.SetFontSize(shell, 13);
+            return shell;
+        }
+
+        private void OpenLiveDock(FrameworkElement anchor, AppList group)
+        {
+            var popup = OpenDockPopup(anchor, out var side);
             int count = group.Apps.Count;
             var layout = new PopoutLayout(group, S);
             var screenPoint = anchor.PointToScreen(new Point(0, 0));
@@ -314,24 +344,7 @@ namespace NexusDock.Views
             };
             panel.Children.Add(launch);
 
-            var glass = new Border
-            {
-                Padding = new Thickness(1.5), CornerRadius = new CornerRadius(13),
-                Child = new Border { Background = Frozen(Color.FromArgb(85, 3, 10, 25)), CornerRadius = new CornerRadius(12), Child = panel }
-            };
-            // Share the dock's live glass bitmap, including the SignalRGB glass zone.
-            if (IsFrosted || IsFlat)
-                glass.SetBinding(Border.BackgroundProperty, new Binding("TintBrush") { Source = VM });
-            else
-                glass.Background = new LinearGradientBrush(_primary, _accent, 32) { Opacity = .34 };
-            var layers = new Grid();
-            layers.Children.Add(glass);
-            layers.Children.Add(NeonGlow.Mirror(13));
-            layers.Children.Add(NeonCore.Mirror(13));
-            var shell = new Border { UseLayoutRounding = true, SnapsToDevicePixels = true, Background = Frozen(Color.FromRgb(9, 19, 35)), CornerRadius = new CornerRadius(13), Child = layers };
-            shell.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) popup.IsOpen = false; };
-            System.Windows.Documents.TextElement.SetFontFamily(shell, Ui.Font);
-            System.Windows.Documents.TextElement.SetFontSize(shell, 13);
+            var shell = DockPopupShell(popup, panel);
             shell.AllowDrop = true;
             shell.PreviewDragOver += BookmarkDragOver;
             shell.PreviewDrop += (_, e) =>
