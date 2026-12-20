@@ -45,7 +45,7 @@ namespace NexusDock.Views
             var picker = new ChangeIconWindow(mini?.Name ?? name, mini != null, existing) { Owner = parent ?? this };
             if (picker.ShowDialog() != true) return;
             if (picker.SetGlobal)
-                AppIconRules.Apply(S, AppCatalog.GlobalKey(path), picker.Selection, AppCatalog.ResolveTarget);
+                AppIconRules.Apply(S, AppCatalog.GlobalKey(path), picker.Selection, AppCatalog.IconTarget);
             else if (mini != null)
                 mini.LauncherIconPath = picker.Selection ?? "";
             else if (entry != null)

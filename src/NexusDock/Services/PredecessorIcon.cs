@@ -28,9 +28,7 @@ namespace NexusDock.Services
             var file = Path.GetFileName(path);
             if (file.Equals("Predecessor.exe", StringComparison.OrdinalIgnoreCase) ||
                 file.Equals("PredecessorClient.exe", StringComparison.OrdinalIgnoreCase) ||
-                file.Equals("PredecessorClient-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase) ||
-                file.Equals("Predecessor.url", StringComparison.OrdinalIgnoreCase) ||
-                file.Equals("Predecessor.lnk", StringComparison.OrdinalIgnoreCase)) return true;
+                file.Equals("PredecessorClient-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase)) return true;
             if (!file.EndsWith(".url", StringComparison.OrdinalIgnoreCase) || path.StartsWith(@"\\")) return false;
             try
             {

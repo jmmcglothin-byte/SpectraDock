@@ -49,8 +49,6 @@ namespace NexusDock.Views
         private double _neonPhase;
         private ContextWatcher _context;
         private readonly DownloadsService _downloads = new DownloadsService();
-        private string _manualList;          // the list the user picked; context switching returns here
-        private bool _contextActive;
         private long _pulseUntilMs;
         private double[] _smooth;
         private long _lastSmoothMs;
@@ -348,11 +346,21 @@ namespace NexusDock.Views
         // Settings
         // =====================================================================
 
-        public void SaveSettings() => SettingsStore.Save(S);
+        private bool _saveFailed;
+        public void SaveSettings()
+        {
+            bool failed = !SettingsStore.Save(S);
+            if (failed && !_saveFailed)
+                Notify("Settings could not be saved. Check disk space and folder access. Export a backup from General.", true);
+            else if (!failed && _saveFailed)
+                Notify("Your settings have been saved again.");
+            _saveFailed = failed;
+        }
 
         public void ReplaceSettings(Settings s)
         {
             S = s;
+            _profilesActive.Clear();
             AppCatalog.ConfigureIcons(S);
             SaveSettings();
             ApplySettings();
@@ -381,7 +389,7 @@ namespace NexusDock.Views
             CloseLiveDock();
             SyncEffects();
             _context?.SetEnabled(S.ContextAware);
-            if (!S.ContextAware && _contextActive) OnContextList(null);
+            if (!S.ContextAware && S.ContextList != null) OnContextList(null);
             VM.TaskManagerVisibility = S.ShowTaskManager ? Visibility.Visible : Visibility.Collapsed;
             VM.PowerVisibility = S.ShowPower ? Visibility.Visible : Visibility.Collapsed;
             static Visibility Vis(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
@@ -735,11 +743,9 @@ namespace NexusDock.Views
 
         private void SwitchList(string id)
         {
-            CloseLiveDock();
             S.ActiveList = id;
-            foreach (var t in VM.Tabs) t.IsActive = t.Id == id;
             SaveSettings();
-            RebuildApps();
+            RefreshVisibleList();
         }
 
         private void Tab_Click(object sender, RoutedEventArgs e)
@@ -750,8 +756,6 @@ namespace NexusDock.Views
 
         private void SelectAppsList(string id)
         {
-            _manualList = id;
-            _contextActive = false;
             _context?.UserChoseList();
             SwitchList(id);
         }
@@ -783,15 +787,20 @@ namespace NexusDock.Views
 
         private void CheckProfiles()
         {
+            string before = S.ActiveList;
             int hour = DateTime.Now.Hour;
             foreach (var l in S.Lists)
             {
-                if (!l.ActiveFrom.HasValue || !l.ActiveTo.HasValue) { _profilesActive.Remove(l.Id); continue; }
-                int from = l.ActiveFrom.Value, to = l.ActiveTo.Value;
-                bool inside = from <= to ? hour >= from && hour < to : hour >= from || hour < to;
-                if (inside && _profilesActive.Add(l.Id) && S.ActiveList != l.Id) SwitchList(l.Id);
-                else if (!inside) _profilesActive.Remove(l.Id);
+                bool inside = l.ActiveFrom is int from && l.ActiveTo is int to &&
+                    (from <= to ? hour >= from && hour < to : hour >= from || hour < to);
+                if (inside && _profilesActive.Add(l.Id)) S.ScheduledList = l.Id;
+                else if (!inside)
+                {
+                    _profilesActive.Remove(l.Id);
+                    if (S.ScheduledList == l.Id) S.ScheduledList = null;
+                }
             }
+            if (before != S.ActiveList) RefreshVisibleList();
         }
 
         // ---------- app clicks ----------
@@ -1529,27 +1538,15 @@ namespace NexusDock.Views
 
         private void OnContextList(string listId)
         {
-            if (listId == null)
-            {
-                if (!_contextActive) return;
-                _contextActive = false;
-                string back = _manualList ?? Settings.TopListId;
-                if (S.ActiveList != back) ShowListTemporarily(back);
-                return;
-            }
-            if (S.ActiveList == listId) return;
-            if (!_contextActive) _manualList = S.ActiveList;
-            _contextActive = true;
-            ShowListTemporarily(listId);
+            string before = S.ActiveList;
+            S.ContextList = listId == Settings.TopListId || S.Lists.Any(l => l.Id == listId) ? listId : null;
+            if (before != S.ActiveList) RefreshVisibleList();
         }
 
-        // Switches the visible list without saving it, so a restart opens your own list, not the automatic one.
-        private void ShowListTemporarily(string id)
+        private void RefreshVisibleList()
         {
-            if (id != Settings.TopListId && !S.Lists.Any(l => l.Id == id)) id = Settings.TopListId;
             CloseLiveDock();
-            S.ActiveList = id;
-            foreach (var t in VM.Tabs) t.IsActive = t.Id == id;
+            foreach (var t in VM.Tabs) t.IsActive = t.Id == S.ActiveList;
             RebuildApps();
         }
 

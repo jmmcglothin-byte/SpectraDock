@@ -155,13 +155,13 @@ try
     Check(PredecessorIcon.Matches(shortcut));
     Check(PredecessorIcon.PreserveOriginal(shortcut, _ => throw new Exception("Unexpected shortcut lookup")));
     Check(PredecessorIcon.PreserveOriginal("Play.lnk", _ => "PredecessorClient-Win64-Shipping.exe"));
-    Check(PredecessorIcon.PreserveOriginal("Predecessor.url", _ => null));
+    Check(!PredecessorIcon.PreserveOriginal("Predecessor.url", _ => null));
     Check(!PredecessorIcon.PreserveOriginal("Another.lnk", _ => "Other.exe"));
     Check(!PredecessorIcon.PreserveOriginal("Missing.lnk", _ => null));
     Check(PredecessorIcon.Matches("steam://run/961200/"));
     Check(!PredecessorIcon.Matches("steam://rungameid/9612000"));
     Check(PredecessorIcon.Matches("PredecessorClient-Win64-Shipping.exe"));
-    Check(PredecessorIcon.Matches("PREDECESSOR.lnk"));
+    Check(!PredecessorIcon.Matches("PREDECESSOR.lnk"));
     Check(!PredecessorIcon.Matches("PredecessorTools.exe"));
 }
 finally { File.Delete(shortcut); }
@@ -375,7 +375,7 @@ Console.WriteLine("WebP transparency, animation, timing, static mode and invalid
     Check(!mist.Pixels[0].SequenceEqual(mist.Pixels[15]));
     Check(mist.Pixels[0].Where((_, index) => index%4==3).Any(alpha=>alpha==0));
     var gameList = new AppList();
-    var steamEntry = new AppEntry { Path="Predecessor.url", LocalIcon="old.png" };
+    var steamEntry = new AppEntry { Path="steam://rungameid/961200", LocalIcon="old.png" };
     var otherEntry = new AppEntry { Path="other.exe", LocalIcon="unrelated.png" };
     gamePrefs.Lists.Add(gameList);
     gameList.Apps.Add(steamEntry);
@@ -396,3 +396,5 @@ Console.WriteLine("WebP transparency, animation, timing, static mode and invalid
     Check(afterRestart.GlobalIcons[AppIconRules.Game]=="");
 }
 Console.WriteLine("Bundled Predecessor animation, global app overrides and restore passed.");
+
+ProfileChecks.Run();

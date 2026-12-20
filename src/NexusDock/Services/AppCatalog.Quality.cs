@@ -76,7 +76,13 @@ namespace NexusDock.Services
             finally { profile.Pending.TryRemove(new KeyValuePair<string,Lazy<ImageSource>>(path,job)); }
         }
 
-        internal static string GlobalKey(string path) => AppIconRules.Key(path, ResolveTarget);
+        internal static string IconTarget(string path)
+        {
+            ResolveTarget(path);
+            return LinkCache.TryGetValue(path, out var link) ? link.IconIdentity : path;
+        }
+
+        internal static string GlobalKey(string path) => AppIconRules.Key(path, IconTarget);
 
         private static string Choice(string path, Profile profile)
         {

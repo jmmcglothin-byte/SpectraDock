@@ -12,37 +12,121 @@ namespace NexusDock.Services
 
         public static string FilePath => Path.Combine(Log.Folder, "settings.json");
 
-        public static Settings Load()
+        // An unreadable profile may still be intact (locked, offline, etc.).
+        // Never overwrite it with temporary defaults in that session.
+        private static bool _readBlocked;
+
+        public static Settings Load(out bool firstUse, out string notice)
         {
+            _readBlocked = false;
+            firstUse = false;
+            notice = null;
             try
             {
-                if (File.Exists(FilePath))
+                string path = FilePath;
+                var primary = ReadProfile(path, out bool present);
+                if (primary != null) return primary;
+                var restored = ReadProfile(path + ".bak", out bool backupPresent);
+                bool staged = false;
+                if (restored == null)
                 {
-                    var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options);
-                    if (s != null) return Normalize(s);
+                    if (backupPresent) Archive(path + ".bak");
+                    restored = ReadProfile(path + ".tmp", out staged);
+                }
+                if (restored != null)
+                {
+                    notice = "Recovered your dock settings from the last valid copy.";
+                    if (!Save(restored)) notice = "Recovered settings in memory. Check folder access and save a backup.";
+                    Log.Info(notice);
+                    return restored;
+                }
+                firstUse = !present && !backupPresent && !staged;
+                if (!firstUse)
+                {
+                    if (present) Archive(path);
+                    if (staged) Archive(path + ".tmp");
+                    notice = "No valid settings copy was found. Damaged files were kept in the log folder. Restore a backup in General.";
                 }
             }
             catch (Exception ex)
             {
-                Log.Error("Settings could not be read, starting fresh", ex);
-                try { File.Copy(FilePath, FilePath + ".broken", true); } catch { }
+                _readBlocked = true;
+                Log.Error("Settings unavailable", ex);
+                notice = "Settings unavailable. Saving is paused to protect your profile. Check folder access and restart SpectraDock.";
             }
             return Normalize(Settings.CreateDefault());
         }
 
-        public static void Save(Settings s)
+        private static string BrokenName(string path) => path + ".broken-" + Guid.NewGuid().ToString("N");
+        private static void Archive(string path) => File.Move(path, BrokenName(path));
+
+        private static Settings ReadProfile(string path, out bool present)
         {
+            present = true;
             try
             {
-                string tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, JsonSerializer.Serialize(s, Options));
-                File.Copy(tmp, FilePath, true);
-                File.Delete(tmp);
+                using var document = JsonDocument.Parse(File.ReadAllText(path));
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object || root.TryGetProperty("Format", out _) ||
+                    !root.TryGetProperty(nameof(Settings.Lists), out var lists) || lists.ValueKind != JsonValueKind.Array)
+                    throw new InvalidDataException("Missing app lists.");
+                return Normalize(root.Deserialize<Settings>(Options));
             }
-            catch (Exception ex) { Log.Error("Settings could not be saved", ex); }
+            catch (FileNotFoundException) { present = false; return null; }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException)
+            {
+                Log.Error("Invalid settings in " + path, ex);
+                return null;
+            }
         }
 
-        public static void Export(Settings s, string path) => File.WriteAllText(path, JsonSerializer.Serialize(s, Options));
+        public static bool Save(Settings s)
+        {
+            if (_readBlocked) return false;
+            try
+            {
+                string path = FilePath;
+                byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(s, Options);
+                // Validate the previous snapshot before letting it replace the backup.
+                bool valid = ReadProfile(path, out bool exists) != null;
+                string backup = path + ".bak";
+                // Keep a recoverable .tmp intact even if recovery itself is interrupted.
+                string temp = path + ".tmp";
+                string work = path + ".writing";
+                try
+                {
+                    using (var stream = new FileStream(work, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        stream.Write(bytes);
+                        stream.Flush(flushToDisk: true);
+                    }
+                    File.Move(work, temp, true);
+                    if (exists)
+                        File.Replace(temp, path, valid ? backup : BrokenName(path));
+                    else
+                        File.Move(temp, path);
+                    if (!valid && !File.Exists(backup))
+                    {
+                        File.Copy(path, work);
+                        File.Move(work, backup);
+                    }
+                }
+                finally
+                {
+                    try { File.Delete(work); } catch (IOException) { }
+                }
+                return true;
+            }
+            catch (Exception ex) { Log.Error("Settings could not be saved", ex); return false; }
+        }
+
+        public static void Export(Settings s, string path)
+        {
+            if (new[] { "", ".bak", ".tmp", ".writing" }.Any(ext =>
+                string.Equals(Path.GetFullPath(path), FilePath + ext, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Choose a different file from the active settings and recovery files.");
+            File.WriteAllText(path, JsonSerializer.Serialize(s, Options));
+        }
 
         public static Settings Import(string path)
         {
@@ -95,10 +179,16 @@ namespace NexusDock.Services
             s.LaunchCounts = new System.Collections.Generic.Dictionary<string, int>(s.LaunchCounts, StringComparer.OrdinalIgnoreCase);
             s.HiddenFromTop ??= new System.Collections.Generic.List<string>();
             s.TopOrder ??= new System.Collections.Generic.List<string>();
+            s.IconChoices ??= new(StringComparer.OrdinalIgnoreCase);
+            s.GlobalIcons ??= new();
+            if (s.Lists.Any(l => l == null) || s.Panels?.Any(p => p == null) == true)
+                throw new InvalidDataException("Invalid list or panel.");
             foreach (var l in s.AllGroups())
             {
                 if (l.ManualIconScale is int scale) l.ManualIconScale = PopoutLayout.ClampScale(scale);
                 l.Apps ??= new System.Collections.Generic.List<AppEntry>();
+                if (l.Apps.Any(a => a == null || a.Path == null))
+                    throw new InvalidDataException("Invalid app entry.");
                 l.TriggerApps ??= new System.Collections.Generic.List<string>();
             }
             s.Panels ??= new System.Collections.Generic.List<PanelLayout>();

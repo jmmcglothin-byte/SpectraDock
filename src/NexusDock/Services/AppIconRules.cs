@@ -12,15 +12,32 @@ namespace NexusDock.Services
         internal static Stream OpenMist() => typeof(AppIconRules).Assembly.GetManifestResourceStream("SpectraDock.PredecessorMist")
             ?? throw new FileNotFoundException("Missing Predecessor artwork");
 
+        // Cache only the identity, never the command line (it can contain private data).
+        internal static string ShortcutIdentity(string path, string target, string arguments)
+        {
+            if (string.IsNullOrWhiteSpace(target)) return path;
+            if (string.IsNullOrWhiteSpace(arguments) || PredecessorIcon.Matches(target)) return target;
+            if (string.Equals(Path.GetFileName(target), "steam.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                var args = arguments.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+                string id = args.Length >= 2 && args[0].Equals("-applaunch", StringComparison.OrdinalIgnoreCase)
+                    ? args[1].Trim('"') : null;
+                if (id != null && id.Length > 0 && id.All(char.IsAsciiDigit))
+                    return "steam:" + id;
+                if (args.Length > 0 && PredecessorIcon.IsSteamLink(args[0].Trim('"'))) return Game;
+            }
+            // Unknown launcher, browser profile or app ID. Keep this shortcut independent.
+            return path;
+        }
+
         internal static string Key(string path, Func<string,string> resolve)
         {
             if (string.IsNullOrEmpty(path)) return "";
             if (path.StartsWith("https://",StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith("http://",StringComparison.OrdinalIgnoreCase)) return path;
-            if (PredecessorIcon.PreserveOriginal(path,resolve)) return Game;
             if (path.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))
                 path = resolve(path) ?? path;
-            return path.ToLowerInvariant();
+            return PredecessorIcon.Matches(path) ? Game : path.ToLowerInvariant();
         }
 
         // Only explicit global changes replace existing picks for this same app.

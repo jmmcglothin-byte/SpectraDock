@@ -266,7 +266,25 @@ namespace NexusDock.Models
 
         // Apps
         public List<AppList> Lists { get; set; } = new List<AppList>();
-        public string ActiveList { get; set; } = TopListId;
+        // Keep the original JSON key. Only explicit choices belong in settings and exports.
+        [System.Text.Json.Serialization.JsonPropertyName("ActiveList")]
+        public string ManualList { get; set; } = TopListId;
+        internal string ContextList { get; set; }
+        internal string ScheduledList { get; set; }
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string ActiveList
+        {
+            get => ContextList ?? ScheduledList ?? ManualList;
+            set { ManualList = value; ContextList = ScheduledList = null; }
+        }
+
+        internal void ForgetList(string id)
+        {
+            if (ContextList == id) ContextList = null;
+            if (ScheduledList == id) ScheduledList = null;
+            if (ManualList == id) ManualList = TopListId;
+        }
 
         // Only persistent list entries own mini docks. The launch entries inside
         // a mini dock never carry children, even when copying an existing list.

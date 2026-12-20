@@ -47,7 +47,7 @@ namespace NexusDock.Services
                 }
             }
         }
-        private static readonly ConcurrentDictionary<string, (string Target, bool HasArguments)> LinkCache = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, (string Target, bool HasArguments, string IconIdentity)> LinkCache = new(StringComparer.OrdinalIgnoreCase);
 
         // ---------- names & shortcuts ----------
 
@@ -81,11 +81,12 @@ namespace NexusDock.Services
                 dynamic shell = Activator.CreateInstance(t);
                 dynamic link = shell.CreateShortcut(path);
                 string target = link.TargetPath as string;
-                bool hasArguments = !string.IsNullOrWhiteSpace(link.Arguments as string);
+                string arguments = link.Arguments as string;
                 Marshal.FinalReleaseComObject(link);
                 Marshal.FinalReleaseComObject(shell);
                 if (string.IsNullOrEmpty(target)) return path;   // not cached: right after boot this can fail, so try again later
-                LinkCache[path] = (target, hasArguments);
+                LinkCache[path] = (target, !string.IsNullOrWhiteSpace(arguments),
+                    AppIconRules.ShortcutIdentity(path, target, arguments));
                 return target;
             }
             catch { return path; }

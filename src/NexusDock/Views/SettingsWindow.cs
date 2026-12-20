@@ -559,7 +559,7 @@ namespace NexusDock.Views
                     var dialog = new ChangeIconWindow(label, false, globalOnly: true) { Owner = this };
                     if (dialog.ShowDialog() != true) return;
                     string chosen = dialog.Selection ?? (key == AppIconRules.Game ? AppIconRules.Mist : null);
-                    AppIconRules.Apply(S, key, chosen, AppCatalog.ResolveTarget);
+                    AppIconRules.Apply(S, key, chosen, AppCatalog.IconTarget);
                     _dock.RefreshArtwork();
                     Rebuild();
                 };
@@ -998,13 +998,15 @@ namespace NexusDock.Views
             }
 
             SubSection("Backup and troubleshooting");
-            Hint("A personal backup includes app lists and local settings. To share only appearance or layout, open Appearance → Themes & presets.");
+            Hint("A backup includes app lists and settings. Copy custom image files separately when moving to another PC. To share only appearance or layout, open Appearance → Themes & presets.");
             var buttons = new WrapPanel();
             var export = Ui.Button("Save full backup…");
             export.Click += (s, e) =>
             {
                 var dlg = new Microsoft.Win32.SaveFileDialog { FileName = "SpectraDock-backup.json", Filter = "SpectraDock backup|*.json" };
-                if (dlg.ShowDialog(this) == true) { SettingsStore.Export(S, dlg.FileName); export.Content = "Exported ✓"; }
+                if (dlg.ShowDialog(this) != true) return;
+                try { SettingsStore.Export(S, dlg.FileName); export.Content = "Exported ✓"; }
+                catch (Exception ex) { MessageBox.Show(this, "Backup failed. " + ex.Message, "SpectraDock"); }
             };
             var import = Ui.Button("Restore backup…");
             import.Click += (s, e) =>
@@ -1450,7 +1452,7 @@ namespace NexusDock.Views
                         MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                 if (mini) owner.MiniDock = null;
                 else S.Lists.Remove(list);
-                if (S.ActiveList == list.Id) S.ActiveList = Settings.TopListId;
+                if (!mini) S.ForgetList(list.Id);
                 Changed(true);
                 _dock.SyncEffects();
                 ShowPage(mini ? "MiniDocks" : "Apps");

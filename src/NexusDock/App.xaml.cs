@@ -87,10 +87,10 @@ namespace NexusDock
             // If the dock crashed last time, put the taskbar back before applying settings again.
             TaskbarService.RestoreFromLockFile();
 
-            bool firstUse = !System.IO.File.Exists(SettingsStore.FilePath);
-            var settings = SettingsStore.Load();
+            var settings = SettingsStore.Load(out bool firstUse, out string notice);
             _dock = new DockWindow(settings);
             _dock.Show();
+            if (notice != null) _dock.Notify(notice, warning: true);
             if (firstUse)
             {
                 _dock.SaveSettings();
