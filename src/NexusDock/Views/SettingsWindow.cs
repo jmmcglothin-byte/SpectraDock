@@ -145,20 +145,20 @@ namespace NexusDock.Views
         {
             ("#", "Dock", "", ""),
             ("Welcome", "Quick setup", "\uE768", "first run guided wizard"),
-            ("Appearance", "Appearance", "\uE790", "themes presets import export wallpaper colors palette surface glass frosted opacity transparency border motion glow hover animation tint"),
-            ("Layout", "Layout", "\uF0E2", "position screen edge size scale orientation vertical horizontal monitors windows taskbar always on top alt+tab alt tab"),
-            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels media connections network downloads"),
+            ("Appearance", "Appearance", "\uE790", "themes presets import export wallpaper colors palette surface glass frosted opacity transparency border motion glow strength hover animate icons on animation speed tint softness primary accent secondary effect style flat"),
+            ("Layout", "Layout", "\uF0E2", "position screen edge dock size scale main window behavior show during orientation vertical horizontal monitors windows taskbar always on top alt+tab alt tab"),
+            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels size reset media connections network downloads"),
             ("#", "Launchers", "", ""),
-            ("Apps", "Apps & lists", "\uE71D", "pinned icon size contextual switching scheduled tabs labels bookmarks browser running background previews top used"),
-            ("MiniDocks", "Mini docks", "\uE8FD", "minidock popout global icon size scale scaling launch all primary companions names"),
-            ("Icons", "Icon studio", "\uE91B", "custom images folder crop gif png webp ico themes global assignments animated animation launcher playback quality enhancement tracing cache predecessor"),
+            ("Apps", "Apps & lists", "\uE71D", "pinned icon size contextual switching scheduled tabs labels bookmarks primary browser running include background window previews on hover top used automatic switch on app focus names"),
+            ("MiniDocks", "Mini docks", "\uE8FD", "minidock popout use global default icon size scale scaling launch all highlight primary app companions show names gauges"),
+            ("Icons", "Icon studio", "\uE91B", "custom saved images folder crop gif png webp ico themes set as global app assignments animate animated animation launcher playback quality automatic enhancement strength adaptive vector tracing clear cache predecessor"),
             ("#", "Lighting & gaming", "", ""),
-            ("SignalRGB", "SignalRGB", "\uE945", "signal rgb scenes effects lighting sync zones border body rings underglow default add-on"),
-            ("Gauges", "Gauges", "\uE9D9", "gauge sensors size temperature cpu gpu ram alerts limits helper pawnio"),
-            ("Game", "Gaming", "\uE7FC", "game mode fullscreen full-screen detection overlay alt+tab"),
+            ("SignalRGB", "SignalRGB", "\uE945", "signal rgb scenes effects lighting sync control zones outside border whole body gauge rings app underglow shared default while gaming during alerts add-on install"),
+            ("Gauges", "Gauges", "\uE9D9", "main dock gauge sensors size temperature cpu gpu ram alerts limits authorize helper startup pawnio"),
+            ("Game", "Gaming", "\uE7FC", "game mode fullscreen full-screen detection hardware overlay corner alt+tab"),
             ("#", "System", "", ""),
-            ("Tools", "Power tools", "\uE90F", "admin command prompt cmd powershell task manager shortcuts pc care cleanup repair startup apps audio"),
-            ("General", "General", "\uE713", "startup windows updates backup restore diagnostics troubleshooting logs keyboard shortcuts hotkeys")
+            ("Tools", "Power tools", "\uE90F", "administrator command prompt cmd powershell task manager shortcuts pc care cleanup repair startup apps audio"),
+            ("General", "General", "\uE713", "startup start with windows updates check backup restore import export diagnostics troubleshooting logs keyboard shortcuts hotkeys")
         };
         private readonly TextBox _search = DarkTextBox("", double.NaN);
         private string NavKey => _page switch { "Studio" => "Appearance", "PcCare" => "Tools", _ => _page };
@@ -1595,7 +1595,7 @@ namespace NexusDock.Views
                     Dim(scale, why);
                     stack.Children.Add(Reason(why));
                 }
-                Option("Show names in this popout", list.ShowTileNames, v => list.ShowTileNames = v, inactive);
+                Option("Show names in this mini dock", list.ShowTileNames, v => list.ShowTileNames = v, inactive);
                 Option("Show CPU, GPU and RAM gauges", list.ShowLiveGauges, v => list.ShowLiveGauges = v, inactive);
                 Option("Sync launch button color with SignalRGB", list.SyncLaunchColor, v => list.SyncLaunchColor = v,
                     inactive ?? (!S.SignalRgbEnabled ? "Enable SignalRGB control in Settings → SignalRGB." : null), refresh: true);
