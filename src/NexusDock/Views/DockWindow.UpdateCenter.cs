@@ -21,27 +21,50 @@ public partial class DockWindow
     private string _windowsNotified;
     private Action _refreshWindowsPopup;
 
+    private bool _scanActive, _configured;
+    private string _configuration;
+    private bool HasWindowsSource => S.CheckWindows;
+    private bool WantsWindows => _windowsEnabled && HasWindowsSource;
+    private bool HasSources => WantsWindows || S.AutoUpdateCheck;
+    private bool AnyBusy => _windowsBusy || _dockChecking;
+    private UpdateSummary Summary()
+    {
+        var ids = new System.Collections.Generic.List<string>();
+        bool incomplete = S.AutoUpdateCheck && _dockCheckFailed;
+        if (S.AutoUpdateCheck && _pendingUpdate != null) ids.Add("dock:" + _pendingUpdate.Build);
+        if (WantsWindows && _windowsStatus != null)
+        {
+            ids.AddRange(_windowsStatus.Items.Select(i => "windows:" + i.Id));
+            incomplete |= _windowsStatus.Incomplete;
+        }
+        return UpdateSummary.From(ids, WantsWindows && _windowsStatus?.Restart == true, incomplete);
+    }
+
     internal void ConfigureUpdateCenter()
     {
         if (_windowsStopped) return;
-        bool enabled = !S.HiddenModules.Contains(ModuleIds.Updates);
-        if (_windowsEnabled != enabled)
+        _windowsEnabled = !S.HiddenModules.Contains(ModuleIds.Updates);
+        string config = $"{_windowsEnabled}/{S.CheckWindows}/{S.AutoUpdateCheck}/{S.UpdateIntervalHours}";
+        if (!_configured || _configuration != config)
         {
-            _windowsEnabled = enabled;
-            _windowsTimer.Tick -= WindowsCheckDue;
-            if (enabled)
-            {
-                _windowsTimer.Tick += WindowsCheckDue;
-                _windowsDue = DateTimeOffset.UtcNow.AddSeconds(45);
-            }
-            else
-            {
-                _windowsStatus = null;
-                _windowsNotified = null;
-            }
+            if (!_configured) _windowsTimer.Tick += WindowsCheckDue;
+            _windowsDue = DateTimeOffset.UtcNow.AddSeconds(_configured ? 5 : 45);
+            _configuration = config;
+            _configured = true;
         }
-        PaintUpdateBadge();
+        if (!WantsWindows) _windowsStatus = null;
+        if (!S.AutoUpdateCheck) _pendingUpdate = null;
+        UpdateCenterChanged();
         ScheduleWindowsCheck();
+    }
+
+    private void UpdateCenterChanged()
+    {
+        if (_windowsStopped) return;
+        if (_updateMenuItem != null) _updateMenuItem.Text = _pendingUpdate == null
+            ? "Check for SpectraDock updates" : $"Review SpectraDock {_pendingUpdate.Version}";
+        PaintUpdateBadge();
+        _refreshWindowsPopup?.Invoke();
     }
 
     private void StopUpdateCenter()
@@ -55,7 +78,7 @@ public partial class DockWindow
     private void ScheduleWindowsCheck()
     {
         _windowsTimer.Stop();
-        if (!_windowsEnabled || _windowsBusy || _game.Active) return;
+        if (_windowsStopped || !HasSources || _scanActive || _game.Active) return;
         var due = _windowsDue;
         if (S.WindowsUpdateAlerts && S.WindowsUpdateReminder is DateTimeOffset remind && remind < due)
             due = remind;
@@ -67,98 +90,110 @@ public partial class DockWindow
     private void WindowsCheckDue(object sender, EventArgs e)
     {
         _windowsTimer.Stop();
-        if (!_game.Active) _ = ReadWindowsUpdates(false);
+        if (!_game.Active) _ = ScanCenter(false);
     }
 
     private void ResumeUpdateCenter()
     {
-        if (!_windowsEnabled) return;
-        if (_windowsStatus?.Pending == true && _windowsNotified != _windowsStatus.Signature)
+        if (_windowsStopped || !_configured) return;
+        var summary = Summary();
+        if (summary.Pending && summary.Signature != _windowsNotified)
             _windowsDue = DateTimeOffset.UtcNow.AddSeconds(15);
         ScheduleWindowsCheck();
     }
 
+    private async Task ScanCenter(bool online)
+    {
+        if (_windowsStopped || _scanActive || !HasSources) return;
+        _scanActive = true;
+        _windowsTimer.Stop();
+        _windowsDue = DateTimeOffset.UtcNow.AddHours(UpdateSummary.Hours(S.UpdateIntervalHours));
+        try
+        {
+            var jobs = new System.Collections.Generic.List<Task>();
+            if (S.AutoUpdateCheck) jobs.Add(CheckForUpdatesAsync(false));
+            if (WantsWindows) jobs.Add(ReadWindowsUpdates(online));
+            await Task.WhenAll(jobs);
+            if (_windowsStopped) return;
+            var summary = Summary();
+            var now = DateTimeOffset.UtcNow;
+            bool announce = summary.ShouldNotify(S.WindowsUpdateAlerts, _game.Active, now,
+                S.WindowsUpdateReminder, _windowsNotified);
+            if (announce)
+            {
+                _windowsNotified = summary.Signature;
+                if (_refreshWindowsPopup == null && !online)
+                    NotifyClick("Update Center · " + summary.Label, () =>
+                    {
+                        if (_game.Active) return;
+                        if (ModUpdates.IsVisible && !_editMode) UpdateCenter_Click(ModUpdates, null);
+                        else if (_pendingUpdate != null) ShowUpdateWindow(_pendingUpdate);
+                        else OpenSettings("Modules");
+                    });
+            }
+            if (!summary.Pending && !summary.Incomplete) _windowsNotified = null;
+            if (S.WindowsUpdateReminder.HasValue && (announce || (!summary.Pending && !summary.Incomplete)))
+            {
+                S.WindowsUpdateReminder = null;
+                SaveSettings();
+            }
+            else if (!summary.Pending && summary.Incomplete && S.WindowsUpdateReminder <= now)
+            {
+                S.WindowsUpdateReminder = now.AddHours(1);
+                SaveSettings();
+            }
+        }
+        catch (Exception ex) { Log.Error("Update Center check", ex); }
+        finally
+        {
+            _scanActive = false;
+            UpdateCenterChanged();
+            ScheduleWindowsCheck();
+        }
+    }
+
     private async Task ReadWindowsUpdates(bool online)
     {
-        if (!_windowsEnabled || _windowsBusy) return;
-        _windowsTimer.Stop();
+        if (!WantsWindows || _windowsBusy) return;
         _windowsBusy = true;
         _windowsSlow = false;
-        PaintUpdateBadge();
-        _refreshWindowsPopup?.Invoke();
+        UpdateCenterChanged();
         try
         {
             var read = Task.Run(() => WindowsUpdateReader.Read(online));
-            // A slow COM call must never block the dispatcher or spawn overlapping scans.
             if (await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(30))) != read)
             {
                 _windowsSlow = true;
                 _refreshWindowsPopup?.Invoke();
             }
             var status = await read;
-            if (!_windowsEnabled) return;
-            _windowsStatus = status;
-            var now = DateTimeOffset.UtcNow;
-            _windowsDue = now.AddHours(6);
-            bool announce = status.ShouldNotify(S.WindowsUpdateAlerts, _game.Active, now,
-                S.WindowsUpdateReminder, _windowsNotified);
-            if (announce)
-            {
-                _windowsNotified = status.Signature;
-                if (_refreshWindowsPopup == null && !online)
-                    NotifyClick("Windows Update · " + status.Summary, () =>
-                    {
-                        if (ModUpdates.IsVisible && !_editMode && !_game.Active)
-                            UpdateCenter_Click(ModUpdates, null);
-                        else OpenWindowsPage("windowsupdate");
-                    });
-            }
-            if (!status.Pending && !status.Incomplete) _windowsNotified = null;
-            if (S.WindowsUpdateReminder.HasValue && (announce || (!status.Pending && !status.Incomplete)))
-            {
-                S.WindowsUpdateReminder = null;
-                SaveSettings();
-            }
-            else if (status.Incomplete && !status.Pending && S.WindowsUpdateReminder <= now)
-            {
-                // Don't loop when Windows cannot answer a due reminder.
-                S.WindowsUpdateReminder = now.AddHours(1);
-                SaveSettings();
-            }
+            if (WantsWindows) _windowsStatus = status;
         }
         catch (Exception ex)
         {
-            Log.Error("Windows Update Center", ex);
-            _windowsDue = DateTimeOffset.UtcNow.AddHours(1);
-            if (S.WindowsUpdateReminder <= DateTimeOffset.UtcNow) S.WindowsUpdateReminder = _windowsDue;
+            Log.Error("Windows update check", ex);
             _windowsStatus = new WindowsUpdateStatus(Array.Empty<WindowsPatch>(), false, online, DateTimeOffset.Now, true);
         }
         finally
         {
             _windowsBusy = _windowsSlow = false;
-            if (_windowsEnabled)
-            {
-                _refreshWindowsPopup?.Invoke();
-                PaintUpdateBadge();
-                ScheduleWindowsCheck();
-            }
+            UpdateCenterChanged();
         }
     }
 
     private void PaintUpdateBadge()
     {
-        var status = _windowsStatus;
-        string summary = _windowsBusy ? "Checking for updates…" : status?.Summary ?? "Open to check";
-        string label = "Windows Update · " + summary;
+        var status = Summary();
+        string label = "Update Center · " + (AnyBusy ? "Checking…" : status.Label);
         ModUpdates.ToolTip = label;
         System.Windows.Automation.AutomationProperties.SetName(ModUpdates, label);
-        string badge = status?.Badge ?? "";
-        WindowsBadgeText.Text = badge;
-        WindowsBadge.Visibility = badge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        WindowsBadge.Background = status?.Restart == true ? Brushes.Orange :
-            status?.Incomplete == true ? Brushes.Salmon : Brushes.DeepSkyBlue;
+        WindowsBadgeText.Text = status.Badge;
+        WindowsBadge.Visibility = status.Badge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WindowsBadge.Background = status.Restart ? Brushes.Orange :
+            status.Incomplete && !status.Pending ? Brushes.Salmon : Brushes.DeepSkyBlue;
         bool grouped = S.Panels.Any(p => p.Modules.Contains(ModuleIds.Updates) && p.Modules.Count > 1);
-        bool hide = status?.HideIcon(S.WindowsUpdateOnlyPending, _editMode, _refreshWindowsPopup != null, grouped) == true;
+        bool hide = S.WindowsUpdateOnlyPending && !status.Pending && !status.Incomplete && !AnyBusy &&
+                    !_editMode && _refreshWindowsPopup == null && grouped;
         ModUpdates.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         UpdateSeparators();
     }
@@ -189,13 +224,14 @@ public partial class DockWindow
         var point = ModUpdates.PointToScreen(new Point());
         var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point((int)point.X, (int)point.Y)).WorkingArea;
         var dpi = VisualTreeHelper.GetDpi(ModUpdates);
-        var panel = new StackPanel { Width = Math.Min(362, Math.Max(235, area.Width / dpi.DpiScaleX - 94)),
+        var panel = new StackPanel { Width = Math.Min(394, Math.Max(235, area.Width / dpi.DpiScaleX - 94)),
             Margin = new Thickness(18, 13, 18, 18) };
         var scroll = new ScrollViewer { Content = panel, MaxHeight = Math.Max(180, area.Height / dpi.DpiScaleY - 110),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         var shell = DockPopupShell(popup, scroll);
         popup.Child = shell;
 
+        string expanded = "";
         void Draw()
         {
             panel.Children.Clear();
@@ -222,51 +258,100 @@ public partial class DockWindow
             DockPanel.SetDock(close, Dock.Right);
             close.ToolTip = "Close Update Center";
             System.Windows.Automation.AutomationProperties.SetName(close, "Close Update Center");
-            var title = LiveText("Windows Update", 20);
+            var title = LiveText("Update Center", 20);
             title.FontWeight = FontWeights.SemiBold;
             header.Children.Add(title);
             panel.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 7, 0, 9) });
-            string status = _windowsSlow ? "Windows is taking longer than usual…" :
-                _windowsBusy ? "Checking for updates…" : state?.Summary ?? "Waiting for Windows";
-            Line(status, 16, state?.Restart == true ? Brushes.Orange : Ui.Text).FontWeight = FontWeights.SemiBold;
-            if (state != null)
+            var aggregate = Summary();
+            var controls = new WrapPanel { Margin = new Thickness(-4, 3, 0, 6) };
+            panel.Children.Add(controls);
+            Link(controls, _scanActive ? "Checking…" : "Check all online", () => _ = ScanCenter(true)).IsEnabled =
+                HasSources && !_scanActive && !AnyBusy;
+            Link(controls, "Settings", () => { popup.IsOpen = false; OpenSettings("Modules"); });
+            if (!HasSources) Line("Enable update sources in Modules.");
+            else if (aggregate.Pending) Line(aggregate.Label, 14, Ui.Text);
+
+            bool Section(string name, string value)
             {
-                Line((state.Online ? "Online check" : "Local records") + "  ·  " + state.Checked.ToString("g"));
-                if (state.Incomplete) Line("Some details are unavailable. Open Windows Update to confirm.", 12, Ui.Danger);
-                if (state.Items.Length > 0)
-                {
-                    var updates = new StackPanel();
-                    foreach (var item in state.Items)
-                    {
-                        var heading = LiveText(item.Title, 13);
-                        heading.TextWrapping = TextWrapping.Wrap;
-                        var detail = LiveText((item.Downloaded ? "Downloaded" : "Available") +
-                            (item.Description.Length == 0 ? "" : "\n" + item.Description), 12, Ui.Dim);
-                        detail.TextWrapping = TextWrapping.Wrap;
-                        detail.Margin = new Thickness(22, 4, 0, 4);
-                        updates.Children.Add(new Expander { Header = heading, Content = detail,
-                            Margin = new Thickness(0, 6, 0, 6), Foreground = Ui.Text, HorizontalContentAlignment = HorizontalAlignment.Stretch });
-                    }
-                    panel.Children.Add(new ScrollViewer { Content = updates, MaxHeight = 190,
-                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 6, 0, 8) });
-                }
+                var b = Ui.Button("");
+                b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                b.Margin = new Thickness(0, 4, 0, 3);
+                b.Padding = new Thickness(11, 10, 11, 10);
+                var row = new DockPanel();
+                var sign = LiveText(expanded == name ? "−" : "+", 17);
+                DockPanel.SetDock(sign, Dock.Right);
+                row.Children.Add(sign);
+                var caption = new StackPanel();
+                var heading = LiveText(name, 14);
+                heading.FontWeight = FontWeights.SemiBold;
+                caption.Children.Add(heading);
+                caption.Children.Add(LiveText(value, 12, Ui.Dim));
+                row.Children.Add(caption);
+                b.Content = row;
+                System.Windows.Automation.AutomationProperties.SetName(b, name + " · " + value);
+                b.Click += (_, _) => { expanded = expanded == name ? "" : name; Draw(); };
+                panel.Children.Add(b);
+                return expanded == name;
             }
-            Line("Windows handles installation and restart timing.");
-            var primary = new LaunchButton { Sync = S.SignalRgbEnabled && (S.ZoneEdge || S.ZoneGlass),
-                Content = state?.Restart == true ? "Schedule restart in Windows" : "Review updates in Windows",
-                Style = (Style)FindResource("LiveDockAction"), Padding = new Thickness(10, 10, 10, 10),
-                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 6) };
-            _liveAction = primary;
-            primary.SetColor(LaunchColor(S.SignalRgbEnabled && _srgb.IsStreaming ? _rgbFrame : null));
-            primary.Click += (_, _) => OpenWindowsPage(state?.Restart == true ? "windowsupdate-restartoptions" : "windowsupdate");
-            panel.Children.Add(primary);
-            var links = new WrapPanel { Margin = new Thickness(-4, 0, -4, 0) };
-            panel.Children.Add(links);
-            Link(links, "Check online", () => _ = ReadWindowsUpdates(true)).IsEnabled = !_windowsBusy;
-            Link(links, "History", () => OpenWindowsPage("windowsupdate-history"));
-            Link(links, "Optional updates", () => OpenWindowsPage("windowsupdate-optionalupdates"));
-            if (state?.Restart == true) Link(links, "All updates", () => OpenWindowsPage("windowsupdate"));
-            if (state?.Pending == true && S.WindowsUpdateAlerts)
+            _liveAction = null;
+            if (S.AutoUpdateCheck && Section("SpectraDock", _dockChecking ? "Checking official releases…" :
+                _pendingUpdate != null ? _pendingUpdate.Version + " available" :
+                _dockCheckFailed ? "Check unavailable" : _dockChecked == null ? "Not checked yet" : "No newer official release"))
+            {
+                Line("Installed · " + Log.BuildLabel);
+                if (_dockChecked.HasValue) Line("Last checked · " + _dockChecked.Value.ToString("g"));
+                if (_dockCheckFailed) Line("Couldn't reach GitHub.", 12, Ui.Danger);
+                if (S.SkippedBuild > 0) Line($"Build {S.SkippedBuild} skipped. Restore it in General.");
+                Link(panel, _pendingUpdate == null ? "Check SpectraDock" : "Review release notes and update…", () =>
+                {
+                    popup.IsOpen = false;
+                    _ = CheckForUpdatesAsync(true);
+                }).IsEnabled = !_dockChecking && UpdateService.CurrentBuild > 0;
+            }
+            if (WantsWindows && Section("Windows", _windowsBusy ? "Checking…" : state?.Summary ?? "Not checked yet"))
+            {
+                string status = _windowsSlow ? "Windows is taking longer than usual…" :
+                    _windowsBusy ? "Checking for updates…" : state?.Summary ?? "Waiting for Windows";
+                Line(status, 16, state?.Restart == true ? Brushes.Orange : Ui.Text).FontWeight = FontWeights.SemiBold;
+                if (state != null)
+                {
+                    Line((state.Online ? "Online check" : "Local records") + "  ·  " + state.Checked.ToString("g"));
+                    if (state.Incomplete) Line("Some details are unavailable. Open Windows Update to confirm.", 12, Ui.Danger);
+                    if (state.Items.Length > 0)
+                    {
+                        var updates = new StackPanel();
+                        foreach (var item in state.Items)
+                        {
+                            var heading = LiveText(item.Title, 13);
+                            heading.TextWrapping = TextWrapping.Wrap;
+                            var detail = LiveText((item.Downloaded ? "Downloaded" : "Available") +
+                                (item.Description.Length == 0 ? "" : "\n" + item.Description), 12, Ui.Dim);
+                            detail.TextWrapping = TextWrapping.Wrap;
+                            detail.Margin = new Thickness(22, 4, 0, 4);
+                            updates.Children.Add(new Expander { Header = heading, Content = detail,
+                                Margin = new Thickness(0, 6, 0, 6), Foreground = Ui.Text, HorizontalContentAlignment = HorizontalAlignment.Stretch });
+                        }
+                        panel.Children.Add(new ScrollViewer { Content = updates, MaxHeight = 190,
+                            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 6, 0, 8) });
+                    }
+                }
+                Line("Windows handles installation and restart timing.");
+                var primary = new LaunchButton { Sync = S.SignalRgbEnabled && (S.ZoneEdge || S.ZoneGlass),
+                    Content = state?.Restart == true ? "Schedule restart in Windows" : "Review updates in Windows",
+                    Style = (Style)FindResource("LiveDockAction"), Padding = new Thickness(10, 10, 10, 10),
+                    FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 6) };
+                _liveAction = primary;
+                primary.SetColor(LaunchColor(S.SignalRgbEnabled && _srgb.IsStreaming ? _rgbFrame : null));
+                primary.Click += (_, _) => OpenWindowsPage(state?.Restart == true ? "windowsupdate-restartoptions" : "windowsupdate");
+                panel.Children.Add(primary);
+                var links = new WrapPanel { Margin = new Thickness(-4, 0, -4, 0) };
+                panel.Children.Add(links);
+                Link(links, "Check online", () => _ = ReadWindowsUpdates(true)).IsEnabled = !_windowsBusy;
+                Link(links, "History", () => OpenWindowsPage("windowsupdate-history"));
+                Link(links, "Optional updates", () => OpenWindowsPage("windowsupdate-optionalupdates"));
+                if (state?.Restart == true) Link(links, "All updates", () => OpenWindowsPage("windowsupdate"));
+            }
+            if ((aggregate.Pending || S.WindowsUpdateReminder != null) && S.WindowsUpdateAlerts)
             {
                 Line(S.WindowsUpdateReminder is DateTimeOffset when ? "Reminder set for " + when.ToLocalTime().ToString("g") : "Remind me in");
                 var times = new WrapPanel { Margin = new Thickness(-4, 0, -4, 0) };
@@ -274,7 +359,7 @@ public partial class DockWindow
                 void Remind(int hours)
                 {
                     S.WindowsUpdateReminder = hours == 0 ? null : DateTimeOffset.UtcNow.AddHours(hours);
-                    _windowsNotified = state.Signature;
+                    _windowsNotified = aggregate.Signature;
                     SaveSettings();
                     ScheduleWindowsCheck();
                     Draw();
@@ -295,7 +380,6 @@ public partial class DockWindow
         Draw();
         popup.IsOpen = true;
         AnimatePanel(shell, side);
-        if (_windowsStatus == null || DateTimeOffset.Now - _windowsStatus.Checked > TimeSpan.FromMinutes(5))
-            _ = ReadWindowsUpdates(false);
+        if (WantsWindows && _windowsStatus == null && !_scanActive) _ = ScanCenter(false);
     }
 }

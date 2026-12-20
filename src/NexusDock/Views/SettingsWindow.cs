@@ -147,7 +147,7 @@ namespace NexusDock.Views
             ("Welcome", "Quick setup", "\uE768", "first run guided wizard"),
             ("Appearance", "Appearance", "\uE790", "themes presets import export wallpaper colors palette surface glass frosted opacity transparency border motion glow strength hover animate icons on animation speed tint softness primary accent secondary effect style flat"),
             ("Layout", "Layout", "\uF0E2", "position screen edge dock size scale main window behavior show during orientation vertical horizontal monitors windows taskbar always on top alt+tab alt tab"),
-            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels size reset media connections network downloads windows update center restart alerts reminders"),
+            ("Modules", "Modules", "\uECA5", "edit layout arrange hide show floating panels size reset media connections network downloads windows update center restart alerts reminders frequency spectradock releases"),
             ("#", "Launchers", "", ""),
             ("Apps", "Apps & lists", "\uE71D", "pinned icon size contextual switching scheduled tabs labels bookmarks primary browser running include background window previews on hover top used automatic switch on app focus names"),
             ("MiniDocks", "Mini docks", "\uE8FD", "minidock popout use global default icon size scale scaling launch all highlight primary app companions show names gauges"),
@@ -423,15 +423,26 @@ namespace NexusDock.Views
                     v => { panel.Scale = v / 100; _dock.LayoutChanged(); });
             }
             SubSection("Update Center");
-            Group(!VisibleModule(ModuleIds.Updates), "Show Update Center above to enable Windows update checks.", () =>
+            void UpdateOption()
             {
-                Toggle("Notify me about Windows updates", S.WindowsUpdateAlerts, on =>
+                _dock.SaveSettings();
+                _dock.ConfigureUpdateCenter();
+            }
+            Locked(Toggle("SpectraDock releases", S.AutoUpdateCheck, on => { S.AutoUpdateCheck = on; UpdateOption(); },
+                "Checks official releases even when the module is hidden. Review the notes before installing."),
+                UpdateService.CurrentBuild == 0, "Automatic checks require a published build.");
+            Pills("Check every", new[] { "6", "12", "24" }, UpdateSummary.Hours(S.UpdateIntervalHours).ToString(),
+                v => { S.UpdateIntervalHours = int.Parse(v); UpdateOption(); }, v => v + " h");
+            Group(!VisibleModule(ModuleIds.Updates), "Show Update Center above to enable these controls.", () =>
+            {
+                Toggle("Windows updates", S.CheckWindows, on => { S.CheckWindows = on; UpdateOption(); });
+                Toggle("Update notifications", S.WindowsUpdateAlerts, on =>
                 {
                     S.WindowsUpdateAlerts = on;
                     if (!on) S.WindowsUpdateReminder = null;
                     _dock.SaveSettings();
                     _dock.ConfigureUpdateCenter();
-                }, "Checks local Windows records every six hours. Game mode defers notifications during full-screen play.");
+                }, "Game mode defers alerts until you leave full screen. Reminders never change Windows restart timing.");
                 Toggle("Hide the icon when clear", S.WindowsUpdateOnlyPending, on =>
                 {
                     S.WindowsUpdateOnlyPending = on;
@@ -977,8 +988,7 @@ namespace NexusDock.Views
                 Margin = new Thickness(0, 0, 0, 8),
                 TextWrapping = TextWrapping.Wrap
             });
-            Locked(Toggle("Check for updates automatically", S.AutoUpdateCheck, v => { S.AutoUpdateCheck = v; Changed(); },
-                "Checks GitHub shortly after the dock starts and every 6 hours. Nothing is downloaded until you say so."), UpdateService.CurrentBuild == 0, "Automatic updates require a published build.");
+            Actions(("Update Center settings", () => ShowPage("Modules")));
             var row = new WrapPanel();
             var check = Ui.Button("Check now");
             check.Click += async (s, e) => { check.IsEnabled = false; check.Content = "Checking…"; await _dock.CheckForUpdatesAsync(true); check.Content = "Check now"; check.IsEnabled = true; };

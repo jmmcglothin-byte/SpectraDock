@@ -222,6 +222,8 @@ namespace NexusDock.Models
         public bool ContextAware { get; set; } = true;
         public List<PanelLayout> Panels { get; set; } = new List<PanelLayout>();
         public List<string> HiddenModules { get; set; } = new List<string>();
+        public int UpdateIntervalHours { get; set; } = 6;
+        public bool CheckWindows { get; set; } = true;
         public bool WindowsUpdateAlerts { get; set; } = true;
         public bool WindowsUpdateOnlyPending { get; set; }
         public DateTimeOffset? WindowsUpdateReminder { get; set; }

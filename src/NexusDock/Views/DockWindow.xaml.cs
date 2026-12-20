@@ -1500,8 +1500,6 @@ namespace NexusDock.Views
 
         private void Settings_Click(object sender, RoutedEventArgs e)
         {
-            // While an update is waiting, the (yellow) Settings button opens it.
-            if (_pendingUpdate != null) { ShowUpdateWindow(_pendingUpdate); return; }
             OpenSettings();
         }
 

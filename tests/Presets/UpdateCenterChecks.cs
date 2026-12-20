@@ -57,6 +57,13 @@ internal static class UpdateCenterChecks
         var unavailable = WindowsUpdateReader.Read(false, _ => throw new UnauthorizedAccessException());
         Require(unavailable.Incomplete && !unavailable.Pending && !unavailable.ShouldNotify(true, false, now, null, null));
 
+        var combined = UpdateSummary.From(new[] { "windows:a", "dock:127", "windows:a" }, false, false);
+        Require(combined.Badge == "2" && combined.Pending);
+        Require(!combined.ShouldNotify(true, true, now, null, null));
+        Require(!combined.ShouldNotify(true, false, now, now.AddHours(1), null));
+        Require(combined.ShouldNotify(true, false, now, now, combined.Signature));
+        Require(UpdateSummary.From(new[] { "dock:127" }, true, false).Badge == "!");
+        Require(UpdateSummary.Hours(0) == 6 && UpdateSummary.Hours(12) == 12);
         var settings = Settings.CreateDefault();
         SettingsStore.NormalizeLayout(settings);
         Require(settings.Panels.Single().Modules.Count(m => m == ModuleIds.Updates) == 1);
