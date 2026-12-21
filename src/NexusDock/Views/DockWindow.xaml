@@ -241,15 +241,29 @@
                 </Button>
             </StackPanel>
 
+            <!-- Keep the 34-DIP tool slot, with two DIPs of clearance around the badge at every scale. -->
             <Button x:Name="ModUpdates" Style="{StaticResource ToolButton}" Click="UpdateCenter_Click"
-                    ToolTip="Windows Update" AutomationProperties.Name="Windows Update">
-                <Grid Width="28" Height="28">
+                    Width="34" Height="34" Margin="0" Padding="0" BorderThickness="0"
+                    ToolTip="Update Center" AutomationProperties.Name="Update Center">
+                <Grid Width="30" Height="30">
                     <TextBlock Text="&#xE895;" FontFamily="{StaticResource Glyphs}" FontSize="17"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    <Border x:Name="WindowsBadge" CornerRadius="7" MinWidth="14" Height="14" Padding="3,0"
+                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=WindowsBadge}" Value="Visible">
+                                        <Setter Property="Margin" Value="0,6,4,0"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Border x:Name="WindowsBadge" CornerRadius="7" MinWidth="14" MaxWidth="28" Height="14" Padding="2,0"
                             HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
-                        <TextBlock x:Name="WindowsBadgeText" Foreground="#081426" FontSize="9" FontWeight="Bold"
-                                   FontFamily="Segoe UI" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock x:Name="WindowsBadgeText" Foreground="#081426" FontSize="9" FontWeight="Bold"
+                                       FontFamily="Segoe UI"/>
+                        </Viewbox>
                     </Border>
                 </Grid>
             </Button>
