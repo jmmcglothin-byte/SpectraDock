@@ -61,6 +61,20 @@ internal static class UpdateCenterChecks
         var unavailable = WindowsUpdateReader.Read(false, _ => throw new UnauthorizedAccessException());
         Require(unavailable.Incomplete && !unavailable.Pending && !unavailable.ShouldNotify(true, false, now, null, null));
 
+        var uncertain = UpdateSummary.From(Array.Empty<string>(), false, true);
+        Require(uncertain.Incomplete && uncertain.DockBadge(0) == "" && uncertain.DockBadge(1) == "•");
+        Require(UpdateSummary.From(new[] { "app:one" }, false, true).DockBadge(2) == "1");
+        Require(UpdateSummary.From(Array.Empty<string>(), true, true).DockBadge(0) == "!");
+        foreach (bool storeMode in new[] { false, true })
+        {
+            const string emptyList = "No installed package found matching input criteria.";
+            Require(PackageUpdates.Parse("\r -\r\u001b[0m" + emptyList, 0, storeMode).Problem == null);
+            Require(PackageUpdates.Parse("No available upgrade found.\r\nNo newer package versions are available from the configured sources.", 0, storeMode).Problem == null);
+            Require(PackageUpdates.Parse("Source failed\n" + emptyList, 0, storeMode).Problem != null);
+            Require(PackageUpdates.Parse(emptyList, 1, storeMode).Problem != null);
+            Require(PackageUpdates.Parse("", 0, storeMode).Problem != null);
+        }
+        Console.WriteLine("Incomplete source badge and empty WinGet response checks passed.");
         var combined = UpdateSummary.From(new[] { "windows:a", "dock:127", "windows:a" }, false, false);
         Require(combined.Badge == "2" && combined.Pending);
         Require(!combined.ShouldNotify(true, true, now, null, null));

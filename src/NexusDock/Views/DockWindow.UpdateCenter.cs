@@ -279,12 +279,11 @@ public partial class DockWindow
         if (unread > 0) label += $" · {unread} unread";
         ModUpdates.ToolTip = label;
         System.Windows.Automation.AutomationProperties.SetName(ModUpdates, label);
-        WindowsBadgeText.Text = status.Badge.Length == 0 && unread > 0 ? "•" : status.Badge;
+        WindowsBadgeText.Text = status.DockBadge(unread);
         WindowsBadge.Visibility = WindowsBadgeText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        WindowsBadge.Background = status.Restart ? Brushes.Orange :
-            status.Incomplete && !status.Pending ? Brushes.Salmon : Brushes.DeepSkyBlue;
+        WindowsBadge.Background = status.Restart ? Brushes.Orange : Brushes.DeepSkyBlue;
         bool grouped = S.Panels.Any(p => p.Modules.Contains(ModuleIds.Updates) && p.Modules.Count > 1);
-        bool hide = unread == 0 && _later.Approved.Length == 0 && S.WindowsUpdateOnlyPending && !status.Pending && !status.Incomplete && !AnyBusy &&
+        bool hide = unread == 0 && _later.Approved.Length == 0 && S.WindowsUpdateOnlyPending && !status.Pending && !AnyBusy &&
                     !_editMode && _refreshWindowsPopup == null && grouped;
         var visibility = hide ? Visibility.Collapsed : Visibility.Visible;
         if (ModUpdates.Visibility != visibility)
@@ -368,8 +367,11 @@ public partial class DockWindow
             Link(controls, "Settings", () => { popup.IsOpen = false; OpenSettings("UpdateCenter"); });
             if (_networkPaused) Line("Scheduled updates paused · Waiting for an unmetered connection. Manual checks may use data.", 12, Brushes.Orange);
             if (!HasSources) Line("Enable sources in Update Center settings.");
-            else if (aggregate.Incomplete) Line("Some results are incomplete. Expand a category for details.", 12, Ui.Danger);
-            else if (aggregate.Pending) Line(aggregate.Label, 14, Ui.Text);
+            else
+            {
+                if (aggregate.Pending) Line(aggregate.Label, 14, Ui.Text);
+                if (aggregate.Incomplete && !AnyBusy) Line("Some checks were incomplete. Expand a category to review or retry.");
+            }
 
             bool Section(string name, string value)
             {
@@ -419,7 +421,7 @@ public partial class DockWindow
                 if (_store != null)
                 {
                     Line("Last check · " + _store.Checked.ToString("g"));
-                    if (_store.Problem != null) Line(_store.Problem, 12, Ui.Danger);
+                    if (_store.Problem != null) Line(_store.Problem);
                     foreach (var app in _store.Items)
                     {
                         Line(app.Name, 14, Ui.Text);

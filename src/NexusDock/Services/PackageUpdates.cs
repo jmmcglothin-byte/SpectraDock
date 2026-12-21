@@ -38,7 +38,21 @@ internal static class PackageUpdates
         if (exit != 0) return PackageSnapshot.Failed($"WinGet couldn't check this source (0x{exit:X8}). Open App Installer or review its source agreements.");
         var lines = Ansi.Replace(output, "").Replace('\r','\n').Split('\n', StringSplitOptions.RemoveEmptyEntries);
         int separator = Array.FindIndex(lines, l => Regex.IsMatch(l.Trim(), "^-{8,}$"));
-        if (separator < 1) return PackageSnapshot.Failed("Didn't recognize WinGet's response. Try updating App Installer.");
+        if (separator < 1)
+        {
+            // A successful empty list can be a message instead of a table. Never infer
+            // success from blank, unknown or mixed error output.
+            var messages = lines.Select(l => l.Trim().TrimStart('\uFEFF').Trim())
+                .Where(l => l.Length > 0 && !Regex.IsMatch(l, @"^[-/\\|]+$")).ToArray();
+            if (messages.Length > 0 && messages.All(l => l is
+                "No installed package found matching input criteria." or
+                "No package found matching input criteria." or
+                "No available upgrade found." or
+                "No applicable upgrade found." or
+                "No newer package versions are available from the configured sources."))
+                return new(Array.Empty<PackageOffer>());
+            return PackageSnapshot.Failed("WinGet returned no readable update list. Refresh to try again.");
+        }
         var offers = new List<PackageOffer>();
         bool incomplete = false;
         // Parse from the right, irrespective of localized headers, padding and multi-word names.

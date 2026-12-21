@@ -13,7 +13,8 @@ internal sealed record UpdateSummary(int Count, bool Restart, bool Incomplete, s
     }
 
     internal bool Pending => Count > 0 || Restart;
-    internal string Badge => Restart ? "!" : Count > 99 ? "99+" : Count > 0 ? Count.ToString() : Incomplete ? "?" : "";
+    internal string Badge => Restart ? "!" : Count > 99 ? "99+" : Count > 0 ? Count.ToString() : "";
+    internal string DockBadge(int unread) => Pending ? Badge : unread > 0 ? "•" : "";
     internal string Label => Restart ? "Restart required" : Count == 1 ? "1 update available" :
         Count > 0 ? $"{Count} updates available" : Incomplete ? "Some checks unavailable" : "No pending updates reported";
     internal bool ShouldNotify(bool enabled, bool gaming, DateTimeOffset now, DateTimeOffset? reminder, string last) =>

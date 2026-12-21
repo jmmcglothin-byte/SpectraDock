@@ -208,7 +208,7 @@ public partial class DockWindow
                     ActionButton(panel, "Turn off · " + id, () => { _later.Automatic.Remove(id); ScheduleWindowsCheck(); Refresh(); });
             }
             if (_packages != null) Note("WinGet · " + _packages.Checked.ToString("g"));
-            if (_packages?.Problem != null) Note(_packages.Problem, Ui.Danger);
+            if (_packages?.Problem != null) Note(_packages.Problem);
             var offers = EligibleApps;
             var tools = new WrapPanel();
             panel.Children.Add(tools);
