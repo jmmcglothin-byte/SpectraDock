@@ -400,3 +400,4 @@ Console.WriteLine("Bundled Predecessor animation, global app overrides and resto
 ProfileChecks.Run();
 
 UpdateCenterChecks.Run();
+if (OperatingSystem.IsWindows()) FullscreenChecks.Run();

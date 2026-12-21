@@ -21,11 +21,25 @@ namespace NexusDock.Services
         private readonly WinEventProc _callback;
         private IntPtr _hook;
         private bool _queued;
+        private IntPtr _activeWindow, _windowHook;
+        private const uint Destroy = 0x8001, Hide = 0x8003;
+        private void WatchWindow(IntPtr hwnd, int pid)
+        {
+            if (_activeWindow == hwnd && _activePid == pid && _windowHook != IntPtr.Zero) return;
+            if (_windowHook != IntPtr.Zero) UnhookWinEvent(_windowHook);
+            _activeWindow = hwnd;
+            _activePid = pid;
+            // Only listen for window lifecycle events from the active fullscreen process.
+            _windowHook = hwnd == IntPtr.Zero ? IntPtr.Zero :
+                SetWinEventHook(Destroy, Hide, IntPtr.Zero, _callback, (uint)pid, 0, 2);
+        }
 
         // Out-of-context foreground notifications arrive on the installing UI thread.
         // Re-read the actual foreground after Windows has finished dispatching the event.
         private void ForegroundChanged(IntPtr hook, uint evt, IntPtr window, int obj, int child, uint thread, uint time)
         {
+            if (evt != 3 && (hook != _windowHook || window != _activeWindow ||
+                obj != 0 || child != 0 || (evt != Hide && evt != Destroy))) return;
             if (_queued || !_timer.IsEnabled || _dispatcher.HasShutdownStarted) return;
             _queued = true;
             _dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
@@ -43,6 +57,7 @@ namespace NexusDock.Services
         public void Stop()
         {
             _timer.Stop();
+            WatchWindow(IntPtr.Zero, 0);
             if (_hook != IntPtr.Zero && UnhookWinEvent(_hook)) _hook = IntPtr.Zero;
         }
 
@@ -93,10 +108,12 @@ namespace NexusDock.Services
 
         private void Check()
         {
-            var front = Classify(out string proc, out int pid, out string why);
+            var fg = Native.GetForegroundWindow();
+            var front = Classify(fg, out string proc, out int pid, out string why);
             if (front == Front.Neutral)
             {
-                if (Active && !ProcessAlive(_activePid)) Leave("the game closed");
+                if (Active && !FullscreenWindow.CoversMonitor(_activeWindow, (uint)_activePid))
+                    Leave("the fullscreen window closed, hid or changed size");
                 else if (Active) Tick?.Invoke();
                 return;
             }
@@ -106,7 +123,7 @@ namespace NexusDock.Services
                 return;
             }
             ActiveProcess = proc;
-            _activePid = pid;
+            WatchWindow(fg, pid);
             if (Active) { Tick?.Invoke(); return; }
             Active = true;
             Entered?.Invoke();
@@ -117,21 +134,14 @@ namespace NexusDock.Services
         {
             Active = false;
             ActiveProcess = null;
-            _activePid = 0;
+            WatchWindow(IntPtr.Zero, 0);
             Exited?.Invoke();
             Log.Info("Game mode off: " + why);
         }
 
-        private static bool ProcessAlive(int pid)
-        {
-            if (pid == 0) return true;
-            try { using var p = Process.GetProcessById(pid); return !p.HasExited; } catch { return false; }
-        }
-
-        private Front Classify(out string processName, out int pid, out string why)
+        private Front Classify(IntPtr fg, out string processName, out int pid, out string why)
         {
             processName = null; pid = 0; why = "";
-            IntPtr fg = Native.GetForegroundWindow();
             if (fg == IntPtr.Zero) return Front.Neutral;
             foreach (var own in _ownWindows()) if (own == fg) return Front.Neutral;   // the dock, its panels, the overlay
             string cls = Native.ClassOf(fg);
@@ -142,20 +152,8 @@ namespace NexusDock.Services
 
             if (fg == Native.GetShellWindow() || fg == Native.GetDesktopWindow() || cls == "Progman" || cls == "WorkerW")
             { why = "the desktop is in front"; return Front.Normal; }
-            if (!Native.GetWindowRect(fg, out var r)) return Front.Neutral;
-            var mi = new Native.MONITORINFO { cbSize = Marshal.SizeOf<Native.MONITORINFO>() };
-            if (!Native.GetMonitorInfo(Native.MonitorFromWindow(fg, Native.MONITOR_DEFAULTTONEAREST), ref mi)) return Front.Neutral;
-            // A captioned maximized window can extend past all four monitor edges with auto-hide on.
-            const int WS_CAPTION = 0x00C00000, WS_MAXIMIZE = 0x01000000;
-            int style = Native.GetWindowLong(fg, -16);
-            if ((style & (WS_CAPTION | WS_MAXIMIZE)) == (WS_CAPTION | WS_MAXIMIZE))
-            { why = "maximized desktop window"; return Front.Normal; }
-            var m = mi.rcMonitor;
-            if (r.Left > m.Left || r.Top > m.Top || r.Right < m.Right || r.Bottom < m.Bottom)
-            {
-                why = $"{cls} in front, not full screen ({r.Right - r.Left}x{r.Bottom - r.Top} on a {m.Right - m.Left}x{m.Bottom - m.Top} screen)";
-                return Front.Normal;
-            }
+            if (!FullscreenWindow.CoversMonitor(fg, upid))
+            { why = "foreground window is no longer fullscreen"; return Front.Normal; }
             try { using var p = Process.GetProcessById(pid); processName = p.ProcessName; } catch { }
             if (processName == null || Ignore.Contains(processName)) { why = $"{processName ?? "?"} in front"; return Front.Normal; }
             return Front.Fullscreen;

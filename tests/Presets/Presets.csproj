@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/NexusDock/Models/Settings.cs" />
+    <Compile Include="../../src/NexusDock/Interop/Native.cs" />
+    <Compile Include="../../src/NexusDock/Services/FullscreenWindow.cs" />
     <Compile Include="../../src/NexusDock/Services/SettingsStore.cs" />
     <Compile Include="../../src/NexusDock/Services/WindowsUpdateStatus.cs" />
     <Compile Include="../../src/NexusDock/Services/UpdateSummary.cs" />
