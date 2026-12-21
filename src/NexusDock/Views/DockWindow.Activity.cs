@@ -58,16 +58,16 @@ public partial class DockWindow
         }
         var bar = new WrapPanel();
         panel.Children.Add(bar);
-        var entries = _activity.Items.Where(i => !_installsOnly || i.Category == "Install").ToList();
+        var entries = _activity.Items.Where(i => _installsOnly ? i.Category == "Install" : !i.Archived).ToList();
         ButtonIn(bar, _installsOnly ? "All notifications" : "Install history", () => { _installsOnly = !_installsOnly; Redraw(); });
         if (entries.Count > 0)
         {
             ButtonIn(bar, "Mark shown read", () => { foreach (var n in entries) n.Seen = true; Redraw(); });
-            ButtonIn(bar, "Clear shown", () => { foreach (var n in entries) _activity.Dismiss(n); Redraw(); });
+            if (_installsOnly) ButtonIn(bar, "Clear history", () => { foreach (var n in entries) _activity.Dismiss(n); Redraw(); });
         }
         var hint = LiveText(_installsOnly
             ? "WinGet results from this session. For Windows history, expand Windows below."
-            : "Last 60 notices this session. Clearing also cancels snoozed notices.", 12, Ui.Dim);
+            : "Clear messages keeps snoozed notices and install history. Dismiss a snoozed notice to cancel it.", 12, Ui.Dim);
         hint.TextWrapping = TextWrapping.Wrap;
         panel.Children.Add(hint);
         foreach (var n in entries.OrderBy(i => i.SnoozedUntil.HasValue))
@@ -91,7 +91,7 @@ public partial class DockWindow
                 body.Children.Add(LiveText("Snoozed until " + until.ToLocalTime().ToString("g"), 12, Ui.Dim));
                 ButtonIn(actions, "Undo snooze", () => { n.SnoozedUntil = null; n.Seen = false; Redraw(); });
             }
-            else ButtonIn(actions, "Snooze 1 h", () => { n.Seen = true; n.SnoozedUntil = DateTimeOffset.UtcNow.AddHours(1); Redraw(); });
+            else if (!n.Archived) ButtonIn(actions, "Snooze 1 h", () => { n.Seen = true; n.SnoozedUntil = DateTimeOffset.UtcNow.AddHours(1); Redraw(); });
             if (n.Category == "Restart") ButtonIn(actions, "Schedule in Windows", () => OpenWindowsPage("windowsupdate-restartoptions"));
             ButtonIn(actions, "Dismiss", () => { _activity.Dismiss(n); Redraw(); });
             body.Children.Add(actions);

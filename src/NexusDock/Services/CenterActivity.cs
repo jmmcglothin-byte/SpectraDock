@@ -8,6 +8,7 @@ internal sealed record DockNotice(string Category, string Message, DateTimeOffse
 {
     public DateTimeOffset? SnoozedUntil { get; set; }
     public bool Seen { get; set; }
+    public bool Archived { get; set; }
 }
 
 internal sealed class CenterActivity
@@ -22,7 +23,22 @@ internal sealed class CenterActivity
         if (_items.Count > 60) _items.RemoveAt(60);
     }
     internal void Dismiss(DockNotice item) => _items.Remove(item);
-    internal void Clear() => _items.Clear();
+    private string _acknowledged;
+    internal int MessageCount => _items.Count(n => !n.Archived);
+    internal void ClearMessages(UpdateSummary current)
+    {
+        _items.RemoveAll(n => n.SnoozedUntil == null && n.Category != "Install");
+        foreach (var item in _items.Where(n => n.SnoozedUntil == null))
+            item.Archived = item.Seen = true;
+        _acknowledged = current.Count > 0 ? current.Signature : null;
+    }
+    internal string Badge(UpdateSummary current)
+    {
+        if (_acknowledged != current.Signature) _acknowledged = null;
+        if (_acknowledged == null || current.Restart) return current.DockBadge(Unread);
+        return Unread > 0 ? "•" : "";
+    }
+    internal void Clear() { _items.Clear(); _acknowledged = null; }
     internal DateTimeOffset? Next => _items.Min(n => n.SnoozedUntil);
     internal int Unread => _items.Count(n => !n.Seen && n.SnoozedUntil == null);
     internal int Wake(DateTimeOffset now)

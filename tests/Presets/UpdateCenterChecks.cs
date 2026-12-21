@@ -186,6 +186,23 @@ internal static class UpdateCenterChecks
         Require(history.Unread == 59);
         history.Clear();
         Require(history.Unread == 0);
+        var pending = UpdateSummary.From(new[] { "app:one" }, false, false);
+        history.Add("Install", "Updated", now);
+        history.Add("Downloads", "Later", now);
+        history.Items[0].SnoozedUntil = now.AddHours(1);
+        history.Add("Applications", "One available", now);
+        history.ClearMessages(pending);
+        Require(history.MessageCount == 1 && history.Items.Count == 2 && history.Items.Last().Archived);
+        Require(history.Unread == 0 && history.Badge(pending) == "" && pending.Count == 1);
+        Require(history.Wake(now.AddHours(1)) == 1 && history.Badge(pending) == "•");
+        history.ClearMessages(pending);
+        Require(history.Badge(UpdateSummary.From(new[] { "app:two" }, false, false)) == "1");
+        var restart = UpdateSummary.From(new[] { "app:two" }, true, false);
+        history.ClearMessages(restart);
+        Require(history.Badge(restart) == "!");
+        history.Clear();
+        Require(history.Badge(pending) == "1");
+        Console.WriteLine("Clear messages, badge reset, snoozes and install history checks passed.");
         Console.WriteLine("Idle, Game Mode, version consent, session permissions and notification history checks passed.");
     }
 }

@@ -279,7 +279,7 @@ public partial class DockWindow
         if (unread > 0) label += $" · {unread} unread";
         ModUpdates.ToolTip = label;
         System.Windows.Automation.AutomationProperties.SetName(ModUpdates, label);
-        WindowsBadgeText.Text = status.DockBadge(unread);
+        WindowsBadgeText.Text = _activity.Badge(status);
         WindowsBadge.Visibility = WindowsBadgeText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         WindowsBadge.Background = status.Restart ? Brushes.Orange : Brushes.DeepSkyBlue;
         bool grouped = S.Panels.Any(p => p.Modules.Contains(ModuleIds.Updates) && p.Modules.Count > 1);
@@ -365,6 +365,18 @@ public partial class DockWindow
             Link(controls, _scanActive ? "Checking…" : "Check all online", () => _ = ScanCenter(true)).IsEnabled =
                 HasSources && !_scanActive && !AnyBusy;
             Link(controls, "Settings", () => { popup.IsOpen = false; OpenSettings("UpdateCenter"); });
+            bool hasMessages = _activity.Items.Any(n => !n.Archived && !n.SnoozedUntil.HasValue);
+            bool hasNumber = aggregate.Count > 0 && !aggregate.Restart && _activity.Badge(aggregate) == aggregate.Badge;
+            if (hasMessages || hasNumber)
+            {
+                Link(controls, hasMessages ? "Clear messages" : "Clear badge", () =>
+                {
+                    var current = Summary();
+                    _activity.ClearMessages(current);
+                    _lastReport = current.Signature;
+                    UpdateCenterChanged();
+                }).ToolTip = "Clear messages and hide this update count until it changes. Keeps snoozes, install history and restart alerts.";
+            }
             if (_networkPaused) Line("Scheduled updates paused · Waiting for an unmetered connection. Manual checks may use data.", 12, Brushes.Orange);
             if (!HasSources) Line("Enable sources in Update Center settings.");
             else
@@ -396,7 +408,7 @@ public partial class DockWindow
                 return expanded == name;
             }
             _liveAction = null;
-            if (Section("Notifications", $"{_activity.Unread} unread · {_activity.Items.Count} this session"))
+            if (Section("Notifications", $"{_activity.Unread} unread · {_activity.MessageCount} messages"))
                 ActivityPane(panel);
             if (S.AutoUpdateCheck && Section("SpectraDock", _dockChecking ? "Checking official releases…" :
                 _pendingUpdate != null ? _pendingUpdate.Version + " available" :
