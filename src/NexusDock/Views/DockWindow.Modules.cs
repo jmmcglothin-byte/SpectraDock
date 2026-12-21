@@ -92,7 +92,7 @@ namespace NexusDock.Views
                 foreach (var id in layout.Modules) panel.Host.Children.Add(_frames[id]);
                 panel.ApplyScale(Math.Clamp(layout.Scale <= 0 ? 1 : layout.Scale, 0.5, 2.0));
                 panel.EditMode = _editMode;
-                if (!_game.Active && !_hiddenByUser && !panel.IsVisible && IsLoaded) panel.Show();
+                if ((!_game.Active || !S.DockOnTop) && !_hiddenByUser && !panel.IsVisible && IsLoaded) panel.Show();
                 var pl = panel;
                 Dispatcher.BeginInvoke(new Action(() => { if (pl.IsLoaded) pl.PlaceOnScreen(); }), DispatcherPriority.Loaded);
             }
@@ -107,7 +107,8 @@ namespace NexusDock.Views
             if (!IsLoaded) return;
             bool mainEmpty = main.Modules.Count == 0;
             if (mainEmpty && IsVisible && !_editMode) Hide();
-            else if (!mainEmpty && !IsVisible && !_game.Active && !_hiddenByUser) { Show(); Reposition(); }
+            else if (!mainEmpty && !IsVisible && (!_game.Active || !S.DockOnTop) && !_hiddenByUser) { Show(); Reposition(); }
+            RestoreDockLayer();
         }
 
         /// <summary>Saves and re-applies the layout (used by floating panels).</summary>
@@ -226,6 +227,8 @@ namespace NexusDock.Views
             {
                 if (!IsVisible) { Show(); Reposition(); } // the main dock must be visible as a drop target
                 SetFloatsVisible(true);
+                Topmost = true;
+                foreach (var f in FloatingPanels) f.Topmost = true;
                 ShowEditBanner();
             }
             else

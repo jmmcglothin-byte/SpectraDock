@@ -37,7 +37,8 @@ namespace NexusDock.Views
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.WidthAndHeight;
-            Topmost = true;
+            Topmost = dock.S.DockOnTop;
+            Deactivated += (_, _) => dock.OnPanelDeactivated();
             ShowInTaskbar = false;
             ShowActivated = false;
             Background = Brushes.Transparent;

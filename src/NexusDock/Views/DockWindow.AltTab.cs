@@ -22,11 +22,10 @@ namespace NexusDock.Views
         [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
         [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr w, IntPtr l);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string name);
-        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
         private const int WH_KEYBOARD_LL = 13;
         private const int WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
         private const uint VK_TAB = 0x09, VK_MENU = 0x12, VK_LMENU = 0xA4, VK_RMENU = 0xA5, LLKHF_ALTDOWN = 0x20;
-        private const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
+
 
         private IntPtr _kbHook;
         private LowLevelKeyboardProc _kbProc;   // kept in a field so it isn't garbage-collected while hooked
@@ -44,6 +43,8 @@ namespace NexusDock.Views
             {
                 UnhookWindowsHookEx(_kbHook);
                 _kbHook = IntPtr.Zero;
+                _altTabOn = false;
+                EndAltTab();
             }
         }
 
@@ -74,7 +75,7 @@ namespace NexusDock.Views
 
         private void BeginAltTab()
         {
-            if (_hiddenByUser || _editMode) return; // you hid it on purpose: leave it hidden
+            if (!_altTabOn || _hiddenByUser || _editMode) return; // you hid it on purpose: leave it hidden
             bool needed = !S.DockOnTop || !IsVisible;
             if (!needed) return;
             _altTabShowedDock = true;
@@ -97,15 +98,30 @@ namespace NexusDock.Views
                 if (_game.Active) { Hide(); SetFloatsVisible(false); }
                 return;
             }
-            // Behind-windows mode: tuck the dock (and floating panels) just behind the app you switched to.
-            Topmost = false;
-            foreach (var f in FloatingPanels) f.Topmost = false;
-            IntPtr fg = GetForegroundWindow();
-            bool dockPicked = fg == _hwnd || FloatingPanels.Any(f => f.Handle == fg);
-            if (fg == IntPtr.Zero || dockPicked) return;
-            SetWindowPos(_hwnd, fg, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            foreach (var f in FloatingPanels.Where(f => f.IsVisible))
-                SetWindowPos(f.Handle, fg, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            RestoreDockLayer();
+        }
+
+        internal void OnPanelDeactivated()
+        {
+            if (S.DockOnTop || _altTabOn || _editMode || _hiddenByUser || _windowsStopped) return;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+            {
+                if (_windowsStopped || IsActive || FloatingPanels.Any(f => f.IsActive)) return;
+                RestoreDockLayer();
+            }));
+        }
+
+        private void RestoreDockLayer()
+        {
+            if (_altTabOn || _editMode || _windowsStopped) return;
+            Topmost = S.DockOnTop;
+            foreach (var panel in FloatingPanels) panel.Topmost = S.DockOnTop;
+            if (S.DockOnTop || _hiddenByUser) return;
+            var fg = GetForegroundWindow();
+            if ((fg != IntPtr.Zero && fg == _hwnd) || FloatingPanels.Any(p => p.Handle != IntPtr.Zero && p.Handle == fg)) return;
+            if (IsVisible) DockLayer.Lower(_hwnd);
+            foreach (var panel in FloatingPanels)
+                if (panel.IsVisible) DockLayer.Lower(panel.Handle);
         }
     }
 }

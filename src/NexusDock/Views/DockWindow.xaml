@@ -4,7 +4,7 @@
         xmlns:c="clr-namespace:NexusDock.Controls"
         Title="SpectraDock"
         WindowStyle="None" ResizeMode="NoResize" SizeToContent="WidthAndHeight"
-        ShowActivated="False" Topmost="True" ShowInTaskbar="False" Background="Transparent" AllowDrop="True"
+        ShowActivated="False" Topmost="False" ShowInTaskbar="False" Background="Transparent" AllowDrop="True"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         FontFamily="Segoe UI Variable Display, Segoe UI" Foreground="#EAFFFB">
 

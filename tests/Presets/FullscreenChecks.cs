@@ -25,6 +25,8 @@ internal static class FullscreenChecks
         var first = Make(GetSystemMetrics(0));
         var second = Make(GetSystemMetrics(0));
         var small = Make(100);
+        var dock = Make(48);
+        var panel = Make(36);
         try
         {
             if (first == IntPtr.Zero || second == IntPtr.Zero || small == IntPtr.Zero) throw new Exception("Test window creation failed");
@@ -36,6 +38,24 @@ internal static class FullscreenChecks
             Expect(first, false, "minimized window");
             Native.ShowWindow(second, Native.SW_SHOWNA);
             Expect(second, true, "second fullscreen window");
+            Native.ShowWindow(small, Native.SW_SHOWNA);
+            Native.ShowWindow(dock, Native.SW_SHOWNA);
+            Native.ShowWindow(panel, Native.SW_SHOWNA);
+            var focus = Native.GetForegroundWindow();
+            foreach (var surface in new[] { dock, panel })
+            {
+                if (!DockLayer.Lower(surface)) throw new Exception("Could not lower panel");
+                bool aboveApp = false, aboveDialog = false;
+                Native.EnumWindows((h, _) =>
+                {
+                    if (h == second) aboveApp = true;
+                    if (h == small) aboveDialog = true;
+                    return h != surface;
+                }, IntPtr.Zero);
+                if (!aboveApp || !aboveDialog || Native.GetForegroundWindow() != focus)
+                    throw new Exception("Panel covered a stacked window or stole focus");
+            }
+            Console.WriteLine("Stacked app, dialog, dock and floating panel ordering checks passed.");
             Native.ShowWindow(second, Native.SW_HIDE);
             Expect(second, false, "close to tray");
             Native.ShowWindow(second, Native.SW_SHOWNA);
@@ -48,6 +68,8 @@ internal static class FullscreenChecks
         }
         finally
         {
+            if (dock != IntPtr.Zero) DestroyWindow(dock);
+            if (panel != IntPtr.Zero) DestroyWindow(panel);
             if (first != IntPtr.Zero) DestroyWindow(first);
             if (second != IntPtr.Zero) DestroyWindow(second);
             if (small != IntPtr.Zero) DestroyWindow(small);

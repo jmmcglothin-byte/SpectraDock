@@ -177,7 +177,10 @@ namespace NexusDock.Models
         public string DockMonitor { get; set; } = "";
         /// <summary>True: the dock floats above other windows (and hides while a game is full screen).
         /// False: it's an ordinary window that apps can cover; it never hides for full-screen apps.</summary>
-        public bool DockOnTop { get; set; } = true;
+        // Legacy profiles always serialized DockOnTop=true, including the old default.
+        // Pinning is now explicit. Preserve the new choice on subsequent starts.
+        [System.Text.Json.Serialization.JsonPropertyName("PinDockAboveApps")]
+        public bool DockOnTop { get; set; }
         /// <summary>Bring the dock to the front while the Alt+Tab switcher is open.</summary>
         public bool ShowOnAltTab { get; set; } = true;
         public bool EdgeGlow { get; set; } = true;        // kept so old settings files still load

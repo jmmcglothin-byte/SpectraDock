@@ -76,6 +76,7 @@ namespace NexusDock.Views
             InitMonitors();
 
             SourceInitialized += OnSourceInitialized;
+            Deactivated += (_, _) => OnPanelDeactivated();
             Loaded += (s, e) => { Reposition(); ApplyModuleLayout(); };
             SizeChanged += (s, e) => Reposition();
             DragOver += Window_DragOver;
@@ -2122,14 +2123,18 @@ namespace NexusDock.Views
         private void ApplyLayer()
         {
             ApplyAltTab();
-            Topmost = S.DockOnTop;
-            foreach (var f in FloatingPanels) f.Topmost = S.DockOnTop;
+            if (S.DockOnTop && _game.Active && !_altTabOn && !_editMode)
+            {
+                Hide();
+                SetFloatsVisible(false);
+            }
             if (!S.DockOnTop && _game.Active && !_hiddenByUser)
             {
                 // Switched to behind-windows while a game had the dock hidden: bring it back (behind the game).
                 if (S.Panels.First(p => p.IsMain).Modules.Count > 0) Show();
                 SetFloatsVisible(true);
             }
+            RestoreDockLayer();
         }
 
         private void OnGameExited()
@@ -2140,6 +2145,7 @@ namespace NexusDock.Views
             {
                 if (S.Panels.First(p => p.IsMain).Modules.Count > 0) { Show(); Reposition(); }
                 SetFloatsVisible(true);
+                RestoreDockLayer();
             }
             SyncEffects();
         }

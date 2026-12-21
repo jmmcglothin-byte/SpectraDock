@@ -401,3 +401,9 @@ ProfileChecks.Run();
 
 UpdateCenterChecks.Run();
 if (OperatingSystem.IsWindows()) FullscreenChecks.Run();
+Check(!Settings.CreateDefault().DockOnTop);
+var oldLayer = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"DockOnTop\":true}")!;
+Check(!oldLayer.DockOnTop);
+oldLayer.DockOnTop = true;
+Check(System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(oldLayer))!.DockOnTop);
+Console.WriteLine("Desktop layer default and explicit pin persistence checks passed.");

@@ -521,7 +521,7 @@ namespace NexusDock.Views
         {
             SubSection("Window behavior");
             Toggle("Always on top", S.DockOnTop, v => { S.DockOnTop = v; Changed(); Rebuild(); },
-                S.DockOnTop ? "Full-screen detection in Gaming can hide the dock." : "Other windows can cover the dock.");
+                S.DockOnTop ? "Pins all panels above apps. Full-screen detection in Gaming can hide them." : "Apps cover the dock and floating panels. Press Ctrl+Alt+D to bring them forward.");
             Locked(Toggle("Show dock during Alt+Tab", S.ShowOnAltTab, v => { S.ShowOnAltTab = v; Changed(); }),
                 S.DockOnTop && !S.GameModeEnabled, "Always on top is enabled and full-screen detection is off. The dock already stays in front.");
         }
