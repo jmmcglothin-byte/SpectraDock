@@ -1569,60 +1569,162 @@ namespace NexusDock.Views
             VM.DownloadsBadge = "";
 
             var popup = NewPopup(DownloadsButton);
-            var stack = new StackPanel { Width = 330 };
-            stack.Children.Add(new TextBlock { Text = "Downloads · drag a file into any app", Opacity = 0.65, FontSize = 12, Margin = new Thickness(8, 2, 8, 6) });
+            var stack = new StackPanel { Width = 350 };
+            var heading = LiveText("Downloads", 17, Ui.Text);
+            heading.Margin = new Thickness(9, 4, 8, 6);
+            heading.FontWeight = FontWeights.SemiBold;
+            stack.Children.Add(heading);
             var list = new StackPanel();
-            foreach (var d in _downloads.Latest())
-            {
-                var item = d;
-                var row = new Grid();
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var icon = new Image { Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                text.Children.Add(new TextBlock { Text = item.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 250 });
-                string sub = item.InProgress ? "Downloading…" : item.IsFolder ? "Folder · " + DownloadsService.Ago(item.Modified)
-                    : WindowsRepair.FormatBytes(item.Bytes) + " · " + DownloadsService.Ago(item.Modified);
-                text.Children.Add(new TextBlock { Text = sub, FontSize = 11, Opacity = item.InProgress ? 0.9 : 0.55,
-                    Foreground = item.InProgress ? VM.AccentBrush : null });
-                Grid.SetColumn(text, 1);
-                row.Children.Add(icon);
-                row.Children.Add(text);
-                var b = new Button { Content = row, Style = (Style)FindResource("GlassButton"), HorizontalContentAlignment = HorizontalAlignment.Left,
-                    Padding = new Thickness(8, 5, 8, 5), ToolTip = item.Path, IsEnabled = !item.InProgress };
-                Task.Run(() => AppCatalog.GetIcon(item.Path)).ContinueWith(t => { if (t.Result != null) icon.Source = t.Result; },
-                    TaskScheduler.FromCurrentSynchronizationContext());
+            var rows = new Dictionary<string, (DownloadProgress Meter, ProgressBar Bar, TextBlock Stats, TextBlock Speed)>(StringComparer.OrdinalIgnoreCase);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var totals = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var nextLookup = TimeSpan.Zero;
+            int revision = -1;
+            bool busy = false;
+            var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
 
-                // Drag out to other apps.
-                Point down = default;
-                bool pressed = false;
-                b.PreviewMouseLeftButtonDown += (s, a) => { down = a.GetPosition(b); pressed = true; };
-                b.PreviewMouseLeftButtonUp += (s, a) => pressed = false;
-                b.PreviewMouseMove += (s, a) =>
+            void Populate(List<DownloadItem> files)
+            {
+                var previous = rows.ToDictionary(k => k.Key, k => k.Value.Meter, StringComparer.OrdinalIgnoreCase);
+                rows.Clear();
+                list.Children.Clear();
+                foreach (var item in files)
                 {
-                    if (!pressed || a.LeftButton != MouseButtonState.Pressed) return;
-                    var p = a.GetPosition(b);
-                    if (Math.Abs(p.X - down.X) < 6 && Math.Abs(p.Y - down.Y) < 6) return;
-                    pressed = false;
-                    popup.StaysOpen = true;
-                    try
+                    if (item.InProgress)
                     {
-                        var data = new DataObject(DataFormats.FileDrop, new[] { item.Path });
-                        DragDrop.DoDragDrop(b, data, DragDropEffects.Copy | DragDropEffects.Link | DragDropEffects.Move);
+                        var card = new StackPanel { Margin = new Thickness(10, 7, 10, 8) };
+                        var name = LiveText(item.Name, 13, Ui.Text);
+                        name.FontWeight = FontWeights.SemiBold;
+                        name.ToolTip = item.Path;
+                        card.Children.Add(name);
+                        var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 5,
+                            Margin = new Thickness(0, 7, 0, 5), Foreground = VM.AccentBrush,
+                            Background = Ui.Line, BorderThickness = new Thickness(0) };
+                        System.Windows.Automation.AutomationProperties.SetName(bar, item.Name);
+                        card.Children.Add(bar);
+                        var info = new DockPanel();
+                        var speed = LiveText("Measuring…", 12, VM.AccentBrush);
+                        speed.Margin = new Thickness(8, 0, 0, 0);
+                        DockPanel.SetDock(speed, Dock.Right);
+                        info.Children.Add(speed);
+                        var stats = LiveText(WindowsRepair.FormatBytes(item.Bytes) + " on disk", 12, Ui.Dim);
+                        info.Children.Add(stats);
+                        card.Children.Add(info);
+                        list.Children.Add(card);
+                        rows[item.Path] = (previous.TryGetValue(item.Path, out var meter) ? meter : new DownloadProgress(), bar, stats, speed);
+                        continue;
                     }
-                    catch (Exception ex) { Log.Error("Drag from downloads", ex); }
-                    popup.IsOpen = false;
-                };
-                b.Click += (s, a) =>
-                {
-                    popup.IsOpen = false;
-                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Path) { UseShellExecute = true }); }
-                    catch (Exception ex) { Notify("Couldn't open " + item.Name + ": " + ex.Message); }
-                };
-                b.MouseRightButtonUp += (s, a) => { a.Handled = true; ShowDownloadMenu(b, item, popup); };
-                list.Children.Add(b);
+                    var row = new Grid();
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    var icon = new Image { Width = 26, Height = 26, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+                    var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                    text.Children.Add(new TextBlock { Text = item.Name, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 250 });
+                    string sub = item.IsFolder ? "Folder · " + DownloadsService.Ago(item.Modified)
+                        : WindowsRepair.FormatBytes(item.Bytes) + " · " + DownloadsService.Ago(item.Modified);
+                    text.Children.Add(new TextBlock { Text = sub, FontSize = 11, Opacity = 0.7 });
+                    Grid.SetColumn(text, 1);
+                    row.Children.Add(icon);
+                    row.Children.Add(text);
+                    var b = new Button { Content = row, Style = (Style)FindResource("GlassButton"), HorizontalContentAlignment = HorizontalAlignment.Left,
+                        Padding = new Thickness(8, 5, 8, 5), ToolTip = item.Path };
+                    Task.Run(() => AppCatalog.GetIcon(item.Path)).ContinueWith(t => { if (t.IsCompletedSuccessfully && t.Result != null) icon.Source = t.Result; },
+                        TaskScheduler.FromCurrentSynchronizationContext());
+
+                    // Drag out to other apps.
+                    Point down = default;
+                    bool pressed = false;
+                    b.PreviewMouseLeftButtonDown += (s, a) => { down = a.GetPosition(b); pressed = true; };
+                    b.PreviewMouseLeftButtonUp += (s, a) => pressed = false;
+                    b.PreviewMouseMove += (s, a) =>
+                    {
+                        if (!pressed || a.LeftButton != MouseButtonState.Pressed) return;
+                        var p = a.GetPosition(b);
+                        if (Math.Abs(p.X - down.X) < 6 && Math.Abs(p.Y - down.Y) < 6) return;
+                        pressed = false;
+                        popup.StaysOpen = true;
+                        try
+                        {
+                            var data = new DataObject(DataFormats.FileDrop, new[] { item.Path });
+                            DragDrop.DoDragDrop(b, data, DragDropEffects.Copy | DragDropEffects.Link | DragDropEffects.Move);
+                        }
+                        catch (Exception ex) { Log.Error("Drag from downloads", ex); }
+                        popup.IsOpen = false;
+                    };
+                    b.Click += (s, a) =>
+                    {
+                        popup.IsOpen = false;
+                        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(item.Path) { UseShellExecute = true }); }
+                        catch (Exception ex) { Notify("Couldn't open " + item.Name + ": " + ex.Message); }
+                    };
+                    b.MouseRightButtonUp += (s, a) => { a.Handled = true; ShowDownloadMenu(b, item, popup); };
+                    list.Children.Add(b);
+                }
+                if (files.Count == 0) list.Children.Add(LiveText("Your Downloads folder is empty", 13, Ui.Dim));
+                heading.Text = rows.Count == 0 ? "Downloads" : $"Downloads  ·  {rows.Count} in progress";
             }
-            if (list.Children.Count == 0) list.Children.Add(new TextBlock { Text = "Your Downloads folder is empty", Opacity = 0.6, Margin = new Thickness(8) });
+
+            async void Refresh(object sender, EventArgs e)
+            {
+                if (busy || !popup.IsOpen || _windowsStopped) return;
+                busy = true;
+                try
+                {
+                    int current = _downloads.Revision;
+                    if (current != revision)
+                    {
+                        var files = await Task.Run(() => _downloads.Latest());
+                        if (!popup.IsOpen) return;
+                        Populate(files);
+                        totals.Clear();
+                        nextLookup = TimeSpan.Zero;
+                        revision = current;
+                    }
+                    if (rows.Count == 0) return;
+                    var paths = rows.Keys.ToArray();
+                    if (!S.UseBrowserDownloadSizes) totals.Clear();
+                    else if (clock.Elapsed >= nextLookup && totals.Count < paths.Length)
+                    {
+                        var found = await Task.Run(() => BrowserDownloadSizes.Read(paths));
+                        if (!popup.IsOpen) return;
+                        if (S.UseBrowserDownloadSizes) foreach (var pair in found) totals[pair.Key] = pair.Value;
+                        nextLookup = clock.Elapsed + TimeSpan.FromSeconds(5);
+                    }
+                    var sizes = await Task.Run(() => paths.Select(DownloadProgress.Length).ToArray());
+                    if (!popup.IsOpen) return;
+                    var now = clock.Elapsed;
+                    for (int i = 0; i < paths.Length; i++)
+                    {
+                        var (meter, bar, stats, speed) = rows[paths[i]];
+                        if (sizes[i] is not long bytes)
+                        {
+                            speed.Text = "Waiting for file";
+                            bar.IsIndeterminate = false;
+                            revision = -1;
+                            continue;
+                        }
+                        totals.TryGetValue(paths[i], out var total);
+                        if (total > 0 && bytes > total) totals.Remove(paths[i]);
+                        var reading = meter.Sample(bytes, now, total);
+                        bool moving = reading.BytesPerSecond is null or > 0;
+                        bar.IsIndeterminate = !reading.Percent.HasValue && moving && SystemParameters.ClientAreaAnimation;
+                        bar.Value = reading.Percent ?? 0;
+                        var amount = WindowsRepair.FormatBytes(reading.Bytes);
+                        stats.Text = reading.Percent is double percent
+                            ? $"{Math.Floor(percent):0}%  ·  {amount} of {WindowsRepair.FormatBytes(reading.Total.Value)}"
+                            : amount + " on disk";
+                        speed.Text = reading.BytesPerSecond is long rate ? WindowsRepair.FormatBytes(rate) + "/s" : "Measuring…";
+                        bar.ToolTip = reading.Percent.HasValue ? stats.Text : "Total size unavailable. Speed is estimated from file growth.";
+                        speed.ToolTip = "Average file growth over the last two samples. A zero rate can mean a pause or buffered writes.";
+                    }
+                }
+                catch (Exception ex) { Log.Error("Download progress", ex); }
+                finally { busy = false; }
+            }
+
+            timer.Tick += Refresh;
+            popup.Closed += (_, _) => { timer.Stop(); timer.Tick -= Refresh; rows.Clear(); };
+            popup.Opened += (_, _) => { timer.Start(); Refresh(null, EventArgs.Empty); };
             stack.Children.Add(new ScrollViewer { Content = list, MaxHeight = 470, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             var open = MenuButton("\uE838", "Open Downloads folder");
             open.Click += (s, a) =>

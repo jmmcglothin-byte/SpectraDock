@@ -400,6 +400,7 @@ Console.WriteLine("Bundled Predecessor animation, global app overrides and resto
 ProfileChecks.Run();
 
 UpdateCenterChecks.Run();
+DownloadChecks.Run();
 if (OperatingSystem.IsWindows()) FullscreenChecks.Run();
 Check(!Settings.CreateDefault().DockOnTop);
 var oldLayer = System.Text.Json.JsonSerializer.Deserialize<Settings>("{\"DockOnTop\":true}")!;

@@ -252,12 +252,18 @@ namespace NexusDock.Services
     public sealed class DownloadsService : IDisposable
     {
         private FileSystemWatcher _watcher;
-        private readonly HashSet<string> _known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly string[] PartialExt = { ".crdownload", ".part", ".partial", ".tmp", ".download", ".opdownload" };
 
         public string Folder { get; }
         public event Action Changed;
         public event Action<string> Finished;
+        private int _revision;
+        internal int Revision => System.Threading.Volatile.Read(ref _revision);
+        private void DirectoryChanged()
+        {
+            System.Threading.Interlocked.Increment(ref _revision);
+            Changed?.Invoke();
+        }
 
         public DownloadsService()
         {
@@ -270,13 +276,13 @@ namespace NexusDock.Services
             try
             {
                 if (!Directory.Exists(Folder)) return;
-                foreach (var f in Directory.EnumerateFileSystemEntries(Folder)) _known.Add(f);
-                _watcher = new FileSystemWatcher(Folder) { IncludeSubdirectories = false, EnableRaisingEvents = true,
-                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.Size | NotifyFilters.LastWrite };
+                _watcher = new FileSystemWatcher(Folder) { IncludeSubdirectories = false,
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName };
                 _watcher.Created += (s, e) => OnChange(e.FullPath);
                 _watcher.Renamed += (s, e) => OnChange(e.FullPath);
-                _watcher.Deleted += (s, e) => Changed?.Invoke();
-                _watcher.Changed += (s, e) => { };
+                _watcher.Deleted += (s, e) => DirectoryChanged();
+                _watcher.Error += (s, e) => DirectoryChanged();
+                _watcher.EnableRaisingEvents = true;
             }
             catch (Exception ex) { Log.Error("Downloads watcher", ex); }
         }
@@ -286,8 +292,8 @@ namespace NexusDock.Services
             try
             {
                 bool partial = IsPartial(path);
-                if (!partial && _known.Add(path)) Finished?.Invoke(path);
-                Changed?.Invoke();
+                if (!partial && File.Exists(path)) Finished?.Invoke(path);
+                DirectoryChanged();
             }
             catch { }
         }
@@ -301,7 +307,9 @@ namespace NexusDock.Services
             try
             {
                 var di = new DirectoryInfo(Folder);
-                foreach (var e in di.EnumerateFileSystemInfos().OrderByDescending(x => x.LastWriteTime).Take(max * 2))
+                foreach (var e in di.EnumerateFileSystemInfos()
+                    .OrderByDescending(x => x is FileInfo && IsPartial(x.FullName))
+                    .ThenByDescending(x => x.LastWriteTime))
                 {
                     if ((e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
                     if (e.Name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
@@ -314,7 +322,7 @@ namespace NexusDock.Services
                         Modified = e.LastWriteTime,
                         InProgress = !folder && IsPartial(e.FullName)
                     });
-                    if (list.Count >= max) break;
+                    if (list.Count >= max && !list[list.Count - 1].InProgress) break;
                 }
             }
             catch (Exception ex) { Log.Error("Downloads list", ex); }

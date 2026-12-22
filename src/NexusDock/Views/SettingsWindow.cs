@@ -468,6 +468,10 @@ namespace NexusDock.Views
                 }, "The icon stays visible in edit mode and when alone on a panel.");
             });
             SubSection("Downloads");
+            Locked(Toggle("Show browser download percentages", S.UseBrowserDownloadSizes,
+                v => { S.UseBrowserDownloadSizes = v; _dock.SaveSettings(); },
+                "While Downloads is open, read active download paths and total sizes locally from Opera, Chrome and Edge profiles. No browsing URLs are read. Unavailable totals show activity only."),
+                !S.ShowDownloads, "Show Downloads above to enable browser percentages.");
             Locked(Toggle("Pulse the border on download", S.DownloadPulse,
                 v => { S.DownloadPulse = v; _dock.SaveSettings(); }),
                 !S.ShowDownloads || !BorderOn, !S.ShowDownloads ? "Show Downloads above to enable the pulse." :
