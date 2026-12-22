@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 namespace NexusDock.Services;
 
-// Opt-in. No database copies, URL queries, writes, background indexing or persisted paths.
+// Local size lookup while Downloads is open. No database copies, URL queries, writes, background indexing or persisted paths.
 internal static class BrowserDownloadSizes
 {
     private const string Lib = "winsqlite3.dll";

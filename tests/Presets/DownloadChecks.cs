@@ -1,3 +1,5 @@
+using System.Text.Json;
+using NexusDock.Models;
 using System.Runtime.InteropServices;
 using NexusDock.Services;
 
@@ -23,7 +25,12 @@ internal static class DownloadChecks
         Check(a.Sample(20, TimeSpan.FromSeconds(4), 10).Percent == null);
         Check(a.Sample(40, TimeSpan.FromSeconds(15)).BytesPerSecond == null);
         Check(a.Sample(100, TimeSpan.FromSeconds(16), 100).Percent == 100);
-        Check(!NexusDock.Models.Settings.CreateDefault().UseBrowserDownloadSizes);
+        Check(Settings.CreateDefault().UseBrowserDownloadSizes);
+        Check(JsonSerializer.Deserialize<Settings>("{}")!.UseBrowserDownloadSizes);
+        var disabled = Settings.CreateDefault();
+        disabled.UseBrowserDownloadSizes = false;
+        Check(!JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(disabled))!.UseBrowserDownloadSizes);
+        Console.WriteLine("Browser percentage default, legacy profile and saved opt-out checks passed.");
         if (OperatingSystem.IsWindows())
         {
             string file = Path.GetTempFileName();

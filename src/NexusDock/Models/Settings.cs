@@ -236,7 +236,7 @@ namespace NexusDock.Models
         public bool WindowsUpdateOnlyPending { get; set; }
         public DateTimeOffset? WindowsUpdateReminder { get; set; }
         public bool ShowDownloads { get; set; } = true;
-        public bool UseBrowserDownloadSizes { get; set; }
+        public bool UseBrowserDownloadSizes { get; set; } = true;
         public bool DownloadPulse { get; set; } = true;
         public DateTime DownloadsSeen { get; set; } = DateTime.Now;
 
