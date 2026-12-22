@@ -14,6 +14,41 @@ internal static class DownloadChecks
     internal static void Run()
     {
         static void Check(bool condition) { if (!condition) throw new Exception("Download progress assertion failed"); }
+        var folder = Directory.CreateTempSubdirectory("SpectraDock-test-");
+        try
+        {
+            var partial = Path.Combine(folder.FullName, "Unconfirmed 357571.crdownload");
+            var final = Path.Combine(folder.FullName, "finished.bin");
+            Check(DownloadProgress.Length(partial) == null && !File.Exists(partial));
+            File.WriteAllBytes(partial, new byte[128]);
+            using (var exclusive = File.Open(partial, FileMode.Open, FileAccess.Write, FileShare.None))
+                Check(DownloadProgress.Length(partial) == 128);
+            using var stop = new CancellationTokenSource();
+            using var ready = new ManualResetEventSlim();
+            var reader = Task.Run(() =>
+            {
+                do
+                {
+                    _ = DownloadProgress.Length(partial);
+                    ready.Set();
+                } while (!stop.IsCancellationRequested);
+            });
+            try
+            {
+                Check(ready.Wait(TimeSpan.FromSeconds(5)));
+                for (int i = 0; i < 20; i++)
+                {
+                    File.Move(partial, final);
+                    Check(DownloadProgress.Length(partial) == null);
+                    File.Move(final, partial);
+                }
+                File.Move(partial, final);
+            }
+            finally { stop.Cancel(); reader.GetAwaiter().GetResult(); }
+            Check(!File.Exists(partial) && DownloadProgress.Length(final) == 128);
+            Console.WriteLine("Exclusive writer and concurrent partial download rename checks passed.");
+        }
+        finally { folder.Delete(true); }
         var a = new DownloadProgress();
         var b = new DownloadProgress();
         Check(a.Sample(100, TimeSpan.Zero).BytesPerSecond == null);

@@ -34,14 +34,12 @@ internal sealed class DownloadProgress
 
     internal static long? Length(string path)
     {
-        try
+        // Query metadata only. The browser owns the data stream and final rename.
+        // A fresh FileInfo avoids carrying cached lengths across samples.
+        try { return new FileInfo(path).Length; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return RandomAccess.GetLength(file);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            try { return new FileInfo(path).Length; } catch { return null; }
+            return null;
         }
     }
 }
