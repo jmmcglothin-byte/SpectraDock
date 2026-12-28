@@ -106,7 +106,7 @@ namespace NexusDock.Views
             MainStack.MinHeight = _editMode ? 52 : 0;
             if (!IsLoaded) return;
             bool mainEmpty = main.Modules.Count == 0;
-            if (mainEmpty && IsVisible && !_editMode) Hide();
+            if (mainEmpty && IsVisible && !_editMode) { ReleaseReservation(); Hide(); }
             else if (!mainEmpty && !IsVisible && (!_game.Active || !S.DockOnTop) && !_hiddenByUser) { Show(); Reposition(); }
             RestoreDockLayer();
         }

@@ -1,3 +1,4 @@
+using Box = System.Drawing.Rectangle;
 using NexusDock.Models;
 using NexusDock.Services;
 
@@ -18,6 +19,23 @@ source.HiddenModules.Add("tools");
 source.Panels.Add(new PanelLayout { IsMain = true, Modules = ModuleIds.All.Except(new[] {"media","tools"}).Reverse().ToList() });
 source.Panels.Add(new PanelLayout { Modules = new() { "media" }, X = -100, Scale = 1.7, Vertical = true });
 void Check(bool ok) { if (!ok) throw new Exception("Preset assertion failed"); }
+{
+    var deskArea = new Box(0,0,1920,1080);
+    var leftDock = new Box(0,100,96,800);
+    var bottomPanel = new Box(0,980,1200,100);
+    var appBox = new Box(24,200,800,820);
+    Check(NudgePlan.Place(appBox,deskArea,new[] {leftDock}) == new Box(96,200,800,820));
+    Check(NudgePlan.Place(appBox,deskArea,new[] {bottomPanel}) == new Box(24,160,800,820));
+    Check(NudgePlan.Place(appBox,deskArea,new[] {bottomPanel,leftDock}) == new Box(96,160,800,820));
+    Check(NudgePlan.Place(deskArea,deskArea,new[] {leftDock}) == deskArea);
+    Check(NudgePlan.Place(appBox,deskArea,Array.Empty<Box>()) == appBox);
+    var secondary = new Box(-1920,0,1920,1080);
+    var otherApp = new Box(-820,100,800,500);
+    Check(NudgePlan.Place(otherApp,secondary,new[] {new Box(-100,0,100,1080)}) == new Box(-900,100,800,500));
+    Check(NudgePlan.Place(otherApp,secondary,new[] {leftDock}) == otherApp);
+    Check(NudgePlan.Excluded("Code.exe, opera; Game","code") && !NudgePlan.Excluded("Code.exe","cod"));
+    Check(Settings.CreateDefault().SwitchMode == "Smart Nudge");
+}
 Check(Settings.CreateDefault().DockStyle == "Spatial Dark");
 foreach (string surface in DockSurfaces.Modern.Concat(new[] { "Glass", "Frosted", "Flat" }))
 {

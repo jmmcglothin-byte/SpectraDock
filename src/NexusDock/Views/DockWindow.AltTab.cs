@@ -29,10 +29,11 @@ namespace NexusDock.Views
 
         private IntPtr _kbHook;
         private LowLevelKeyboardProc _kbProc;   // kept in a field so it isn't garbage-collected while hooked
-        private bool _altTabOn, _altTabShowedDock;
+        private bool _altTabOn;
 
         private void ApplyAltTab()
         {
+            if (_switchHold) FinishSwitch();
             if (S.ShowOnAltTab && _kbHook == IntPtr.Zero)
             {
                 _kbProc = KeyboardProc;
@@ -50,6 +51,8 @@ namespace NexusDock.Views
 
         private void RemoveAltTabHook()
         {
+            CancelSwitch();
+            ReleaseReservation();
             if (_kbHook != IntPtr.Zero) { UnhookWindowsHookEx(_kbHook); _kbHook = IntPtr.Zero; }
         }
 
@@ -75,10 +78,13 @@ namespace NexusDock.Views
 
         private void BeginAltTab()
         {
-            if (!_altTabOn || _hiddenByUser || _editMode) return; // you hid it on purpose: leave it hidden
-            bool needed = !S.DockOnTop || !IsVisible;
-            if (!needed) return;
-            _altTabShowedDock = true;
+            if (!_altTabOn || _hiddenByUser || _editMode || _windowsStopped) return;
+            CancelSwitch();
+            RevealForSwitch();
+        }
+
+        private void RevealForSwitch()
+        {
             if (!IsVisible && S.Panels.First(p => p.IsMain).Modules.Count > 0) Show();
             SetFloatsVisible(true);
             Topmost = true;
@@ -88,22 +94,14 @@ namespace NexusDock.Views
         private void EndAltTab()
         {
             if (_altTabOn) return;
-            _game.Refresh();
-            if (!_altTabShowedDock && !(S.DockOnTop && _game.Active && !_editMode)) return;
-            _altTabShowedDock = false;
-
-            if (S.DockOnTop)
-            {
-                // Only here because game mode had hidden it: hide again if the game is still in front.
-                if (_game.Active) { Hide(); SetFloatsVisible(false); }
-                return;
-            }
-            RestoreDockLayer();
+            if (_windowsStopped) return;
+            HoldAfterSwitch();
+            if (!_switchHold) FinishSwitch();
         }
 
         internal void OnPanelDeactivated()
         {
-            if (S.DockOnTop || _altTabOn || _editMode || _hiddenByUser || _windowsStopped) return;
+            if (S.DockOnTop || _altTabOn || _switchHold || _editMode || _hiddenByUser || _windowsStopped) return;
             Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
             {
                 if (_windowsStopped || IsActive || FloatingPanels.Any(f => f.IsActive)) return;
@@ -113,7 +111,7 @@ namespace NexusDock.Views
 
         private void RestoreDockLayer()
         {
-            if (_altTabOn || _editMode || _windowsStopped) return;
+            if (_altTabOn || _switchHold || _editMode || _windowsStopped) return;
             Topmost = S.DockOnTop;
             foreach (var panel in FloatingPanels) panel.Topmost = S.DockOnTop;
             if (S.DockOnTop || _hiddenByUser) return;

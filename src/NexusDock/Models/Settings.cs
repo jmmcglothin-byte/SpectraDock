@@ -193,6 +193,12 @@ namespace NexusDock.Models
         public bool DockOnTop { get; set; }
         /// <summary>Bring the dock to the front while the Alt+Tab switcher is open.</summary>
         public bool ShowOnAltTab { get; set; } = true;
+        public string SwitchMode { get; set; } = "Smart Nudge";
+        public int NudgeDelayMs { get; set; } = 1500;
+        public int NudgeMotionMs { get; set; } = 120;
+        public int NudgeGap { get; set; } = 8;
+        public bool NudgePanels { get; set; } = true;
+        public string NudgeExclusions { get; set; } = "";
         public bool EdgeGlow { get; set; } = true;        // kept so old settings files still load
         public string NeonMode { get; set; } = "Comet";  // Off | Solid | Comet | Flow | Rainbow
         public double NeonSpeed { get; set; } = 1.0;     // 0.3 .. 3

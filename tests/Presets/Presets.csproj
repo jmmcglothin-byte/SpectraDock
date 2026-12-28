@@ -9,6 +9,7 @@
     <Compile Include="../../src/NexusDock/Interop/Native.cs" />
     <Compile Include="../../src/NexusDock/Services/FullscreenWindow.cs" />
     <Compile Include="../../src/NexusDock/Services/DockLayer.cs" />
+    <Compile Include="../../src/NexusDock/Services/NudgePlan.cs" />
     <Compile Include="../../src/NexusDock/Services/DownloadProgress.cs" />
     <Compile Include="../../src/NexusDock/Services/BrowserDownloadSizes.cs" />
     <Compile Include="../../src/NexusDock/Services/SettingsStore.cs" />

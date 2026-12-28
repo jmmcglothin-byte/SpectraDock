@@ -195,12 +195,16 @@ namespace NexusDock.Views
         {
             if (msg == WmTaskbarCreated && WmTaskbarCreated != 0)
             {
+                _reserved = false;
+                Dispatcher.BeginInvoke(new Action(Reposition));
                 // Explorer (re)started, e.g. right after sign-in: its icon cache is fresh, so reload ours.
                 AppCatalog.ClearIconCache();
                 Dispatcher.BeginInvoke(new Action(RebuildTabs));
                 Dispatcher.BeginInvoke(new Action(RebuildApps));
                 foreach (var v in VM.RunningApps) v.Icon = null;
             }
+            if (msg == ReservationMessage && wParam.ToInt64() == 1 && _reserved && !_reserving)
+                Dispatcher.BeginInvoke(new Action(Reposition));
             if (msg == Native.WM_HOTKEY)
             {
                 int id = wParam.ToInt32();
@@ -228,7 +232,9 @@ namespace NexusDock.Views
                     return;
                 }
             }
+            if (_switchHold) FinishSwitch();
             _hiddenByUser = anyVisible;
+            if (anyVisible) ReleaseReservation();
             if (anyVisible) { CloseRecentPopup(); Hide(); SetFloatsVisible(false); }
             else if (!_game.Active || !S.DockOnTop)
             {
@@ -245,6 +251,7 @@ namespace NexusDock.Views
             var screen = DockScreen();
             double k = Monitors.Scale(screen);
             var px = S.AutoHideTaskbar ? screen.Bounds : screen.WorkingArea;
+            px = ReservedArea(screen, px, k);
             Rect area = new Rect(px.Left / k, px.Top / k, px.Width / k, px.Height / k); // in this monitor's DIPs
             const double margin = 8;
 
@@ -2208,7 +2215,8 @@ namespace NexusDock.Views
             _windowsTimer.Stop();
             CloseLiveDock();
             // Behind-windows mode: the full-screen app already covers the dock, so don't hide it (no pop-back-in later).
-            if (S.DockOnTop && !_altTabOn)
+            if (_switchHold && !_settling) { CancelSwitch(); RestoreDockLayer(); }
+            if (S.DockOnTop && !_altTabOn && !_switchHold)
             {
                 Hide();
                 SetFloatsVisible(false);
