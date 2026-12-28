@@ -3,6 +3,16 @@ using System.Collections.Generic;
 
 namespace NexusDock.Models
 {
+    internal static class DockSurfaces
+    {
+        public static readonly string[] Modern = { "Spatial Dark", "Spatial Light", "Neumorphic Dark", "Neumorphic Light" };
+        public static bool ModernStyle(string name) => Array.IndexOf(Modern, name) >= 0;
+        public static bool Light(string name) => name is "Spatial Light" or "Neumorphic Light";
+        public static bool Raised(string name) => name is "Neumorphic Dark" or "Neumorphic Light";
+        public static string Effective(string name, bool bodySync) =>
+            bodySync && !ModernStyle(name) ? "Frosted" : name;
+    }
+
     public class AppEntry
     {
         public string Path { get; set; } = "";
@@ -155,8 +165,8 @@ namespace NexusDock.Models
         public const string TopListId = "top";
 
         // Appearance
-        public string PrimaryColor { get; set; } = "#2EE6C9";
-        public string AccentColor { get; set; } = "#FFD60A";
+        public string PrimaryColor { get; set; } = "#37E4F3";
+        public string AccentColor { get; set; } = "#EA76F7";
         public bool UseWallpaperColors { get; set; } = false;
         public double Tint { get; set; } = 0.30;          // 0.05 .. 0.85, darkness of the glass
         public string PrimaryBrowser { get; set; } = "Automatic";
@@ -259,13 +269,13 @@ namespace NexusDock.Models
         public bool SignalRgbEnabled { get; set; } = false;
         public bool SignalRgbLightsAddonOffered { get; set; } = false;
         public bool ZoneEdge { get; set; } = true;
-        /// <summary>SignalRGB colors the whole glass in the Frosted neon style (needs add-on 1.2.0).</summary>
+        /// <summary>SignalRGB colors the entire surface (needs add-on 1.2.0).</summary>
         public bool ZoneGlass { get; set; } = true;
         /// <summary>Dock build that last offered to update the SignalRGB add-on (so it asks once per version).</summary>
         public int AddonUpdateOffered { get; set; }
         public bool PawnIoOffered { get; set; }   // asked once per PC whether to install PawnIO for the CPU temperature
-        /// <summary>"Glass" (frosted acrylic + neon border), "Frosted" (the whole glass glows) or "Flat" (built into the wallpaper).</summary>
-        public string DockStyle { get; set; } = "Glass";
+        /// <summary>A modern surface or classic Glass, Frosted or Flat.</summary>
+        public string DockStyle { get; set; } = "Spatial Dark";
         /// <summary>Frosted neon: how strongly the colors fill the glass (0.1 to 0.9).</summary>
         public double FrostStrength { get; set; } = 0.55;
         /// <summary>Frosted neon: how much neighbouring colors melt together (0 to 8).</summary>

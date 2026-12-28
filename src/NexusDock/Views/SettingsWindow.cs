@@ -475,7 +475,7 @@ namespace NexusDock.Views
             Locked(Toggle("Pulse the border on download", S.DownloadPulse,
                 v => { S.DownloadPulse = v; _dock.SaveSettings(); }),
                 !S.ShowDownloads || !BorderOn, !S.ShowDownloads ? "Show Downloads above to enable the pulse." :
-                Flat ? "Flat style has no border. Choose Glass or Frosted in Appearance." :
+                Flat ? "Flat style has no border. Choose a different surface in Appearance." :
                 "Border effect is Off in Appearance.");
         }
 
@@ -535,11 +535,17 @@ namespace NexusDock.Views
             Section("Appearance");
             Actions(("Themes & presets…", () => ShowPage("Studio")), ("SignalRGB…", () => ShowPage("SignalRGB")));
             SubSection("Surface");
-            string style = BodySync ? "Frosted" : S.DockStyle;
-            Locked(Pills("Dock style", new[] { "Glass", "Frosted", "Flat" }, style,
-                v => { S.DockStyle = v; Changed(); Rebuild(); }), BodySync,
-                "SignalRGB controls the body and requires Frosted. In SignalRGB, select Outside border or Neither to choose another style.");
-            if (style == "Frosted")
+            string style = DockSurfaces.Effective(S.DockStyle, BodySync);
+            void SelectSurface(string v) { S.DockStyle = v; Changed(); Rebuild(); }
+            Pills("Surface", DockSurfaces.Modern, style, SelectSurface);
+            if (BodySync)
+            {
+                Pills("Classic", new[] { "Frosted" }, style, SelectSurface);
+                Hint("Whole-body SignalRGB works with all four new surfaces and Frosted. To use Glass or Flat, turn off body lighting in SignalRGB.");
+            }
+            else Pills("Classic", new[] { "Glass", "Frosted", "Flat" }, style, SelectSurface);
+            bool litBody = style == "Frosted" || DockSurfaces.ModernStyle(style);
+            if (litBody)
             {
                 SliderRow("Color strength", 10, 90, Math.Round(S.FrostStrength * 100), v => $"{v:0}%", v => { S.FrostStrength = v / 100; _dock.SaveSettings(); });
                 SliderRow("Softness", 0, 8, S.FrostSoftness, v => $"{v:0}", v => { S.FrostSoftness = (int)Math.Round(v); _dock.SaveSettings(); });
@@ -556,9 +562,9 @@ namespace NexusDock.Views
                 ColorRow("Accent (secondary)", () => S.AccentColor, v => { S.AccentColor = v; Changed(); });
             });
             SubSection("Border and motion");
-            bool localBody = style == "Frosted" && !(BodySync && _dock.SignalRgbStreaming);
+            bool localBody = litBody && !(BodySync && _dock.SignalRgbStreaming);
             bool synced = EdgeSync && _dock.SignalRgbStreaming;
-            Group(Flat, "Flat style has no border or motion. Choose Glass or Frosted.", () =>
+            Group(Flat, "Flat style has no border or motion. Choose a different surface.", () =>
             {
                 Locked(Pills(synced && localBody ? "Fallback border effect" : "Border effect", new[] { "Off", "Solid", "Comet", "Flow", "Rainbow" }, S.NeonMode,
                     v => { S.NeonMode = v; Changed(); Rebuild(); }), synced && !localBody,
@@ -667,7 +673,7 @@ namespace NexusDock.Views
                 S.ZoneGlass = v == "Body" || v == "Both";
                 Changed(); Rebuild();
             }, v => v == "Border" ? "Outside border" : v == "Body" ? "Whole body" : v);
-            if (Flat && S.ZoneEdge) Hint("Flat style hides the border. Select Glass or Frosted to see border lighting.");
+            if (Flat && S.ZoneEdge) Hint("Flat style hides the border. Select a different surface to see border lighting.");
             Locked(Toggle("App underglow", S.ZoneUnderglow, v => { S.ZoneUnderglow = v; Changed(); }),
                 !VisibleModule(ModuleIds.Apps), "Show Apps in Modules to use underglow.");
             Locked(Toggle("Gauge rings", S.ZoneRings, v => { S.ZoneRings = v; Changed(); }),

@@ -120,6 +120,10 @@ namespace NexusDock.ViewModels
 
         private Brush _primary = new SolidColorBrush(Color.FromRgb(0x2E, 0xE6, 0xC9)); public Brush PrimaryBrush { get => _primary; set => Set(ref _primary, value); }
         private Brush _accent = new SolidColorBrush(Color.FromRgb(0xFF, 0xD6, 0x0A)); public Brush AccentBrush { get => _accent; set => Set(ref _accent, value); }
+        private Brush _tileFill = Brushes.Transparent, _tileEdge = Brushes.Transparent, _toolFill = Brushes.Transparent;
+        public Brush TileFill { get => _tileFill; set => Set(ref _tileFill, value); }
+        public Brush TileEdge { get => _tileEdge; set => Set(ref _tileEdge, value); }
+        public Brush ToolFill { get => _toolFill; set => Set(ref _toolFill, value); }
         private Brush _tint = new SolidColorBrush(Color.FromArgb(80, 8, 22, 26)); public Brush TintBrush { get => _tint; set => Set(ref _tint, value); }
 
         private bool _showMedia; public bool ShowMedia { get => _showMedia; set { if (Set(ref _showMedia, value)) Raise(nameof(MediaVisibility)); } }

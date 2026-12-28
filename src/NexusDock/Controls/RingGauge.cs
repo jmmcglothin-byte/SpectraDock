@@ -24,7 +24,7 @@ namespace NexusDock.Controls
         public bool IsAlert { get => (bool)GetValue(IsAlertProperty); set => SetValue(IsAlertProperty, value); }
 
         private static readonly Brush TrackBrush = Freeze(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)));
-        private static readonly Brush InnerBrush = Freeze(new SolidColorBrush(Color.FromArgb(120, 10, 24, 28)));
+        private static readonly Brush InnerBrush = Freeze(new SolidColorBrush(Color.FromArgb(198, 10, 24, 38)));
         private static readonly Brush AlertBrush = Freeze(new SolidColorBrush(Color.FromRgb(255, 77, 77)));
         private static readonly Typeface Face = new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"),
             FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);

@@ -144,12 +144,13 @@ namespace NexusDock.Views
             return popup;
         }
 
-        private Border DockPopupShell(Popup popup, UIElement panel)
+        private Border DockPopupShell(Popup popup, UIElement panel, bool mini = false)
         {
             var glass = new Border
             {
                 Padding = new Thickness(1.5), CornerRadius = new CornerRadius(13),
-                Child = new Border { Background = Frozen(Color.FromArgb(85, 3, 10, 25)), CornerRadius = new CornerRadius(12), Child = panel }
+                Child = new Border { Background = mini && Modern ? SurfaceFinish :
+                    Frozen(Color.FromArgb(Pale ? (byte)203 : (byte)85, 3, 10, 25)), CornerRadius = new CornerRadius(12), Child = panel }
             };
             // Share the dock's live glass bitmap, including the SignalRGB glass zone.
             if (IsFrosted || IsFlat)
@@ -194,14 +195,15 @@ namespace NexusDock.Views
             gear.FontSize = 18;
             gear.Margin = new Thickness(0);
             gear.Padding = new Thickness(7);
-            gear.Background = Brushes.Transparent;
+            gear.Foreground = Foreground;
+            gear.Background = VM.ToolFill;
             gear.BorderBrush = Brushes.Transparent;
             gear.ToolTip = "Edit " + group.Name;
             System.Windows.Automation.AutomationProperties.SetName(gear, "Edit " + group.Name);
             gear.Click += (_, _) => Edit();
             DockPanel.SetDock(gear, Dock.Right);
             header.Children.Add(gear);
-            var title = LiveText(group.Name, 21);
+            var title = LiveText(group.Name, 21, Foreground);
             title.FontWeight = FontWeights.SemiBold;
             title.ToolTip = group.Name;
             title.Margin = new Thickness(0, 0, 10, 0);
@@ -228,7 +230,7 @@ namespace NexusDock.Views
                 string name = EntryName(app);
                 if (group.ShowTileNames)
                 {
-                    var caption = LiveText(name, 13);
+                    var caption = LiveText(name, 13, Foreground);
                     caption.Margin = new Thickness(0, 9, 0, 0);
                     caption.TextAlignment = TextAlignment.Center;
                     caption.FontWeight = FontWeights.SemiBold;
@@ -244,7 +246,8 @@ namespace NexusDock.Views
                 button.Margin = new Thickness(6);
                 button.Padding = new Thickness(7, 4, 7, 4);
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                button.Background = Frozen(Color.FromArgb(35, 185, 220, 250));
+                button.Background = Modern ? VM.TileFill : Frozen(Color.FromArgb(35, 185, 220, 250));
+                if (Modern) button.BorderBrush = VM.TileEdge;
                 bool launchGroup = app == primary && group.LaunchAll && count > 1;
                 button.ToolTip = name + (launchGroup ? " · Launch all" : app == primary ? " · Primary" : "");
                 System.Windows.Automation.AutomationProperties.SetName(button, (string)button.ToolTip);
@@ -293,13 +296,29 @@ namespace NexusDock.Views
                     if (logo.Source == null)
                     {
                         var initial = LiveText(string.IsNullOrWhiteSpace(name) ? "?" :
-                            System.Globalization.StringInfo.GetNextTextElement(name), cell.Pixels * .58);
+                            System.Globalization.StringInfo.GetNextTextElement(name), cell.Pixels * .58, Foreground);
                         initial.TextAlignment = TextAlignment.Center;
                         initial.Height = cell.Pixels;
                         tile.Children.Remove(logo);
                         tile.Children.Insert(0, initial);
                     }
                 };
+                if (Raised)
+                {
+                    // Offset highlights and shadows avoid a live blur effect on animated icons.
+                    var depth = new Grid { IsHitTestVisible = false };
+                    Grid.SetColumn(depth, cell.Column);
+                    Grid.SetRow(depth, cell.Row);
+                    Grid.SetColumnSpan(depth, cell.ColumnSpan);
+                    Grid.SetRowSpan(depth, cell.RowSpan);
+                    depth.Children.Add(new Border { Margin = new Thickness(4,4,8,8), CornerRadius = new CornerRadius(9),
+                        BorderThickness = new Thickness(2), BorderBrush = Frozen(Color.FromArgb(86,255,255,255)) });
+                    depth.Children.Add(new Border { Margin = new Thickness(8,8,4,4), CornerRadius = new CornerRadius(9),
+                        BorderThickness = new Thickness(2), BorderBrush = Frozen(Color.FromArgb(74,4,15,37)) });
+                    tiles.Children.Add(depth);
+                    button.PreviewMouseLeftButtonDown += (_, _) => depth.Opacity = .15;
+                    button.LostMouseCapture += (_, _) => depth.Opacity = 1;
+                }
                 tiles.Children.Add(button);
             }
             if (count > 0)
@@ -316,6 +335,20 @@ namespace NexusDock.Views
                 var gauges = new UniformGrid { Rows = 1, Margin = new Thickness(0, 2, 0, 15) };
                 foreach (var gauge in new[] { VM.Cpu, VM.Gpu, VM.Ram })
                 {
+                    if (Modern)
+                    {
+                        var pair = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                        var dial = new Controls.RingGauge { Width = 38, Height = 38, ToolTip = gauge.Label };
+                        dial.SetBinding(Controls.RingGauge.ValueProperty, new Binding("Value") { Source = gauge });
+                        dial.SetBinding(Controls.RingGauge.TextProperty, new Binding("Text") { Source = gauge });
+                        dial.SetBinding(Controls.RingGauge.RingBrushProperty, new Binding("Brush") { Source = gauge });
+                        dial.SetBinding(Controls.RingGauge.IsAlertProperty, new Binding("IsAlert") { Source = gauge });
+                        pair.SetBinding(ToolTipProperty, new Binding("Detail") { Source = gauge });
+                        pair.Children.Add(dial);
+                        pair.Children.Add(LiveText("  " + gauge.Label, 12, Foreground));
+                        gauges.Children.Add(pair);
+                        continue;
+                    }
                     var value = LiveText("", 13);
                     value.TextAlignment = TextAlignment.Center;
                     value.SetBinding(TextBlock.TextProperty, new Binding("Text") { Source = gauge, StringFormat = gauge.Label + "  {0}" });
@@ -344,7 +377,7 @@ namespace NexusDock.Views
             };
             panel.Children.Add(launch);
 
-            var shell = DockPopupShell(popup, panel);
+            var shell = DockPopupShell(popup, panel, true);
             shell.AllowDrop = true;
             shell.PreviewDragOver += BookmarkDragOver;
             shell.PreviewDrop += (_, e) =>

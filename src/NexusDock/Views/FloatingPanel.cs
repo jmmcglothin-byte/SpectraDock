@@ -96,7 +96,8 @@ namespace NexusDock.Views
         public void ApplyStyle(bool flat, bool noBackdrop)
         {
             _flat = flat; _noBackdrop = noBackdrop;
-            _finish.Background = flat ? null : DockWindow.FinishBrush;
+            Foreground = _dock.Foreground;
+            _finish.Background = flat ? null : _dock.SurfaceFinish;
             _tint.BorderBrush = flat ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255));
             if (Handle == IntPtr.Zero || noBackdrop) return;
             int backdrop = flat ? 1 : Native.DWMSBT_TRANSIENTWINDOW;

@@ -37,7 +37,7 @@ internal sealed class DockPreset
         {
             foreach (var c in new[] { t.PrimaryColor, t.AccentColor })
                 Require(c != null && Regex.IsMatch(c, @"^#[a-fA-F0-9]{6}\z"));
-            Require(t.DockStyle is "Glass" or "Frosted" or "Flat");
+            Require(DockSurfaces.ModernStyle(t.DockStyle) || t.DockStyle is "Glass" or "Frosted" or "Flat");
             Require(t.NeonMode is "Comet" or "Flow" or "Solid" or "Rainbow" or "Off");
             Require(t.Tint is >= .05 and <= .85 && t.NeonSpeed is >= .3 and <= 3 &&
                 t.NeonGlow is >= 0 and <= 1 && t.FrostSoftness is >= 0 and <= 8 &&

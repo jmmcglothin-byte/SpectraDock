@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using NexusDock.Interop;
+using NexusDock.Models;
 using NexusDock.Services;
 
 namespace NexusDock.Views
@@ -26,10 +27,38 @@ namespace NexusDock.Views
         private double[] _frostSmooth;
         private long _frostLastMs, _frostSmoothMs;
 
-        /// <summary>The style actually shown: when SignalRGB lights the whole body, the dock is always Frosted neon.</summary>
-        private string EffectiveStyle => S.SignalRgbEnabled && S.ZoneGlass ? "Frosted" : S.DockStyle;
+        private string EffectiveStyle => DockSurfaces.Effective(S.DockStyle, S.SignalRgbEnabled && S.ZoneGlass);
+        private bool Modern => DockSurfaces.ModernStyle(S.DockStyle);
+        private bool Pale => DockSurfaces.Light(S.DockStyle);
+        private bool Raised => DockSurfaces.Raised(S.DockStyle);
+
+        // Frozen once per style change. Only the small shared color field updates during playback.
+        private static Brush Bevel(Color top, Color middle, Color bottom)
+        {
+            var b = new LinearGradientBrush(top, bottom, 58);
+            b.GradientStops.Add(new GradientStop(middle, .48));
+            b.Freeze();
+            return b;
+        }
+
+        internal Brush SurfaceFinish { get; private set; } = FinishBrush;
+        private void SetSurface()
+        {
+            Foreground = MakeFrozen(Pale ? Color.FromRgb(12,30,57) : Color.FromRgb(234,255,251));
+            Color Shine(byte a) => Color.FromArgb(a,255,255,255);
+            Color Shade(byte a) => Color.FromArgb(a,8,21,48);
+            SurfaceFinish = !Modern ? FinishBrush : Raised
+                ? Bevel(Shine(42), Shine(0), Shade(24))
+                : Bevel(Shine(62), Shine(3), Pale ? Shine(27) : Shade(50));
+            VM.TileFill = !Modern ? MakeFrozen(Shine(20)) : Raised
+                ? Bevel(Shine(72), Pale ? Shine(32) : Shine(17), Shade(43))
+                : Bevel(Shine(56), Pale ? Shine(42) : Shade(77), Pale ? Shine(19) : Shade(36));
+            VM.TileEdge = !Modern ? MakeFrozen(Shine(38)) :
+                Bevel(Shine(157), Shine(47), Raised ? Shade(105) : Shine(82));
+            VM.ToolFill = Modern ? VM.TileFill : Brushes.Transparent;
+        }
         private bool IsFlat => EffectiveStyle == "Flat";
-        private bool IsFrosted => EffectiveStyle == "Frosted";
+        private bool IsFrosted => Modern || EffectiveStyle == "Frosted";
 
         private static Brush MakeFrozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
@@ -52,7 +81,8 @@ namespace NexusDock.Views
         {
             int backdrop = IsFlat ? BackdropNone : Native.DWMSBT_TRANSIENTWINDOW;
             if (_hwnd != IntPtr.Zero && !_noBackdrop) Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
-            GlassFinish.Background = IsFlat ? null : FinishBrush;
+            SetSurface();
+            GlassFinish.Background = IsFlat ? null : SurfaceFinish;
             TintLayer.BorderBrush = IsFlat ? Brushes.Transparent : EdgeLine;
             foreach (var f in FloatingPanels) f.ApplyStyle(IsFlat, _noBackdrop);
 
@@ -200,6 +230,12 @@ namespace NexusDock.Views
             // Over a dark base so white icons stay readable; strength sets how much color comes through.
             double s = Math.Clamp(S.FrostStrength, 0.1, 0.9);
             byte alpha = (byte)((_noBackdrop ? 1.0 : 0.5 + 0.4 * s) * 255);
+            bool light = Pale, raised = Raised, modern = Modern;
+            if (modern)
+            {
+                alpha = (byte)(_noBackdrop || raised ? 255 : light ? 231 : 209);
+                s *= light ? .34 : raised ? .40 : .48;
+            }
             bool vertical = S.Vertical;
             int w = vertical ? rows : cols, h = vertical ? cols : rows;
             if (_frostBmp == null || _frostBmp.PixelWidth != w || _frostBmp.PixelHeight != h)
@@ -219,6 +255,12 @@ namespace NexusDock.Views
                     double R = 14 + (field[i] - 14) * s, G = 20 + (field[i + 1] - 20) * s, B = 24 + (field[i + 2] - 24) * s;
                     // A faint white haze makes it read as frosted rather than painted.
                     R = R * 0.92 + 255 * 0.08; G = G * 0.92 + 255 * 0.08; B = B * 0.92 + 255 * 0.08;
+                    if (modern)
+                    {
+                        R = (light ? 229 : 10) * (1-s) + field[i] * s;
+                        G = (light ? 242 : 21) * (1-s) + field[i+1] * s;
+                        B = (light ? 255 : 43) * (1-s) + field[i+2] * s;
+                    }
                     _frostPixels[o] = (byte)Math.Clamp(B, 0, 255);
                     _frostPixels[o + 1] = (byte)Math.Clamp(G, 0, 255);
                     _frostPixels[o + 2] = (byte)Math.Clamp(R, 0, 255);

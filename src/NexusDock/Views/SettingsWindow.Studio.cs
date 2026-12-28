@@ -60,6 +60,10 @@ public partial class SettingsWindow
 
     private static readonly (string Name, string Body, string Primary, string Accent)[] Styles =
     {
+        ("Midnight", "Spatial Dark", "#37E4F3", "#EA76F7"),
+        ("Glacier", "Spatial Light", "#008EBB", "#9950CF"),
+        ("Graphite", "Neumorphic Dark", "#45EEDF", "#D080FF"),
+        ("Pearl", "Neumorphic Light", "#007BBC", "#B134AC"),
         ("Lagoon", "Glass", "#2EE6C9", "#FFD60A"),
         ("Aurora", "Frosted", "#7DB4FF", "#DF76FF"),
         ("Ember", "Frosted", "#FF865E", "#FFDD85"),
@@ -73,7 +77,7 @@ public partial class SettingsWindow
         {
             var b = Ui.Button(style.Name);
             b.Padding = new Thickness(4,9,4,9);
-            var tile = new StackPanel { Width = 72 };
+            var tile = new StackPanel { Width = 105 };
             tile.Children.Add(new Border { Height = 20, CornerRadius = new CornerRadius(5),
                 Background = new LinearGradientBrush(DockWindow.ParseColor(style.Primary, Colors.White),
                     DockWindow.ParseColor(style.Accent, Colors.White), 15) });

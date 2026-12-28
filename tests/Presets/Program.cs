@@ -18,6 +18,17 @@ source.HiddenModules.Add("tools");
 source.Panels.Add(new PanelLayout { IsMain = true, Modules = ModuleIds.All.Except(new[] {"media","tools"}).Reverse().ToList() });
 source.Panels.Add(new PanelLayout { Modules = new() { "media" }, X = -100, Scale = 1.7, Vertical = true });
 void Check(bool ok) { if (!ok) throw new Exception("Preset assertion failed"); }
+Check(Settings.CreateDefault().DockStyle == "Spatial Dark");
+foreach (string surface in DockSurfaces.Modern.Concat(new[] { "Glass", "Frosted", "Flat" }))
+{
+    var themed = Settings.CreateDefault();
+    themed.DockStyle = surface;
+    var restoredTheme = Settings.CreateDefault();
+    DockPreset.Parse(DockPreset.Capture(themed, true, false).Encode()).Apply(restoredTheme);
+    Check(restoredTheme.DockStyle == surface);
+    Check(DockSurfaces.Effective(surface, false) == surface);
+    Check(DockSurfaces.Effective(surface, true) == (surface is "Glass" or "Flat" ? "Frosted" : surface));
+}
 // Upgrading legacy groups should preserve their launch behavior and give each independent display settings.
 var groups = System.Text.Json.JsonSerializer.Deserialize<List<AppList>>("""[{"Name":"Dev","LaunchAll":true},{"Name":"Gaming"}]""")!;
 Check(groups[0].ShowTileNames && !groups[0].ShowLiveGauges && groups[0].LaunchAll);

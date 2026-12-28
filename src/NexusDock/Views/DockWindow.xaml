@@ -18,8 +18,8 @@
         <FontFamily x:Key="Glyphs">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
 
         <Style x:Key="GlassButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#EAFFFB" />
+            <Setter Property="Background" Value="{Binding DataContext.ToolFill, RelativeSource={RelativeSource AncestorType=Window}}" />
+            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Window}}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="Cursor" Value="Hand" />
@@ -146,7 +146,7 @@
                                 <TextBlock Text="{Binding Name}" FontSize="10" Opacity="0.8" TextTrimming="CharacterEllipsis" TextAlignment="Center"
                                            VerticalAlignment="Bottom" Margin="2,0,2,7"
                                            Visibility="{Binding DataContext.LabelVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                <Border x:Name="Tile" Margin="6,4,6,8" Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" VerticalAlignment="Top"
+                                <Border x:Name="Tile" Margin="6,4,6,8" Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" BorderBrush="{Binding DataContext.TileEdge, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="1" VerticalAlignment="Top"
                                         Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CornerRadius="{Binding DataContext.IconCorner, RelativeSource={RelativeSource AncestorType=Window}}">
                                     <c:MiniDockImage Fallback="{Binding Icon}" Loaded="Launcher_Loaded" Margin="5" RenderOptions.BitmapScalingMode="HighQuality" />
