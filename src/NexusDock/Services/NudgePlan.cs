@@ -52,10 +52,11 @@ internal static class NudgePlan
             case 2: right = Math.Min(right, dock.Left); break;
             default: bottom = Math.Min(bottom, dock.Top); break;
         }
-        int w = Math.Min(original.Width, right - left), h = Math.Min(original.Height, bottom - top);
-        if (w < 200 || h < 150) return original; // the room left is too small to be useful
-        int x = Math.Clamp(original.X, left, right - w), y = Math.Clamp(original.Y, top, bottom - h);
-        return new Rectangle(x, y, w, h);
+        // Cut off only what overlaps the dock's side; every other edge stays where it was.
+        var trimmed = Rectangle.FromLTRB(Math.Max(original.Left, left), Math.Max(original.Top, top),
+            Math.Min(original.Right, right), Math.Min(original.Bottom, bottom));
+        if (trimmed.Width < 200 || trimmed.Height < 150) return original; // the room left is too small to be useful
+        return trimmed;
     }
 
     internal static bool Excluded(string names, string process) =>
