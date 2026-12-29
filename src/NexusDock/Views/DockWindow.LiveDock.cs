@@ -417,9 +417,9 @@ namespace NexusDock.Views
             {
                 panel.Children.Add(new ScrollViewer
                 {
-                    Content = tiles, MaxHeight = viewportHeight,
+                    Content = tiles, MaxHeight = viewportHeight + (Modern ? 10 : 0), // + the shadow room around the tiles
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = Modern ? new Thickness(-10, 0, -10, 6) : new Thickness(-6, 0, -6, 10)
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = Modern ? new Thickness(-11, 0, -11, 6) : new Thickness(-6, 0, -6, 10)
                 });
             }
             if (group.ShowLiveGauges)
