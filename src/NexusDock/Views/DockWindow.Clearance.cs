@@ -31,7 +31,7 @@ public partial class DockWindow
     private WinEventProc _clearProc;                    // kept in a field so it isn't garbage-collected while hooked
     private readonly DispatcherTimer _clearTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
     private readonly DispatcherTimer _slideTimer = new() { Interval = TimeSpan.FromMilliseconds(15) };
-    private IntPtr _clearPending, _dragging, _sliding;
+    private IntPtr _clearPending, _windowDragged, _sliding;
     private Box _slideFrom, _slideTo, _slideSent, _slidePrev;
     private long _slideStart;
     private readonly Dictionary<IntPtr, (int count, long since)> _clearTries = new();
@@ -66,7 +66,7 @@ public partial class DockWindow
         _clearHooks.Clear();
         _clearTimer.Stop();
         _slideTimer.Stop();
-        _sliding = _clearPending = _dragging = IntPtr.Zero;
+        _sliding = _clearPending = _windowDragged = IntPtr.Zero;
     }
 
     private void OnWindowEvent(IntPtr hook, uint evt, IntPtr hwnd, int obj, int child, uint thread, uint time)
@@ -75,11 +75,11 @@ public partial class DockWindow
         switch (evt)
         {
             case EvMoveSizeStart:
-                _dragging = hwnd;
+                _windowDragged = hwnd;
                 if (_sliding == hwnd) _slideTimer.Stop();
                 break;
             case EvMoveSizeEnd:
-                _dragging = IntPtr.Zero;
+                _windowDragged = IntPtr.Zero;
                 ClearSoon(hwnd, 20);
                 break;
             case EvForeground:
@@ -89,7 +89,7 @@ public partial class DockWindow
             case EvLocationChange:
                 // Apps that move or resize themselves (or Win+arrow keys). Only the window in front, never mid-drag,
                 // and not our own slide.
-                if (hwnd == _dragging || (hwnd == _sliding && _slideTimer.IsEnabled)) return;
+                if (hwnd == _windowDragged || (hwnd == _sliding && _slideTimer.IsEnabled)) return;
                 if (hwnd != GetForegroundWindow()) return;
                 ClearSoon(hwnd, 120);
                 break;
@@ -110,7 +110,7 @@ public partial class DockWindow
         _clearTimer.Stop();
         var h = _clearPending;
         _clearPending = IntPtr.Zero;
-        if (h == _dragging || ButtonDown()) { if (h != _dragging) ClearSoon(h, 150); return; }
+        if (h == _windowDragged || ButtonDown()) { if (h != _windowDragged) ClearSoon(h, 150); return; }
         ClearWindow(h);
     }
 
@@ -226,7 +226,7 @@ public partial class DockWindow
     private void SlideTick(object sender, EventArgs e)
     {
         var h = _sliding;
-        if (h == IntPtr.Zero || h == _dragging || !Native.GetWindowRect(h, out var r)) { _slideTimer.Stop(); return; }
+        if (h == IntPtr.Zero || h == _windowDragged || !Native.GetWindowRect(h, out var r)) { _slideTimer.Stop(); return; }
         var current = BoundsOf(r);
         // Requests are asynchronous, so the window may still be at the previous step; anything else means the user
         // or the app took over.
