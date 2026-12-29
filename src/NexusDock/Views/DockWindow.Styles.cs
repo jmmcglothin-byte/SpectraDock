@@ -96,7 +96,25 @@ namespace NexusDock.Views
                 double a = _noBackdrop ? 1 : Math.Clamp(S.FlatOpacity, 0.1, 0.9);
                 VM.TintBrush = Frozen(Color.FromArgb((byte)(a * 255), c.R, c.G, c.B));
             }
+            else if (Modern) PaintModernBase(); // the surface's own color until SignalRGB lights the body
             else ApplyTint(); // Frosted starts from the plain tint and is painted over on the next frame
+        }
+
+        // The four modern surfaces keep their own fixed look. The Frosted sliders (color strength, softness) only
+        // apply to classic Frosted, so they can no longer wash a modern surface in color.
+        private const int ModernSoftness = 2;
+        private double ModernStrength => Pale ? .62 : Raised ? .66 : .74;
+        private Color ModernBase => Pale ? Color.FromRgb(229, 242, 255) : Color.FromRgb(10, 21, 43);
+        private byte ModernAlpha => (byte)(_noBackdrop || Raised ? 255 : Pale ? 231 : 209);
+        private bool _modernBasePainted;
+
+        /// <summary>A modern surface with no SignalRGB body lighting: one plain, frozen brush (no per-frame work).</summary>
+        private void PaintModernBase()
+        {
+            var b = ModernBase;
+            VM.TintBrush = Frozen(Color.FromArgb(ModernAlpha, b.R, b.G, b.B));
+            _frostBmp = null;            // rebuilt and put back as soon as SignalRGB starts lighting the body
+            _modernBasePainted = true;
         }
 
         /// <summary>For each glass column, the edge LED above it and the one below it, using the same layout rule
@@ -157,6 +175,13 @@ namespace NexusDock.Views
             // Older add-on (no Glass zone): light the glass from SignalRGB's edge LEDs instead, so it still follows SignalRGB.
             bool fromEdge = !fromRgb && streaming && S.ZoneGlass && _srgb.EdgeLeds > 4;
             int cols = fromRgb ? _srgb.GlassCols : 24, rows = fromRgb ? _srgb.GlassRows : 3;
+            if (Modern && !fromRgb && !fromEdge)
+            {
+                // No body lighting: show the surface's designed color, not a primary/accent wave.
+                if (!_modernBasePainted) PaintModernBase();
+                return;
+            }
+            _modernBasePainted = false;
             int[] topLed = null, bottomLed = null;
             if (fromEdge) EdgeColumns(cols, out topLed, out bottomLed);
             int n = cols * rows;
@@ -203,7 +228,7 @@ namespace NexusDock.Views
             for (int i = 0; i < target.Length; i++) _frostSmooth[i] += (target[i] - _frostSmooth[i]) * follow;
 
             // Frost: melt neighbouring columns together, and pull the rows toward each other.
-            int soft = Math.Clamp(S.FrostSoftness, 0, 8);
+            int soft = Modern ? ModernSoftness : Math.Clamp(S.FrostSoftness, 0, 8);
             var field = _fieldBuffer;
             for (int c = 0; c < cols; c++)
                 for (int r = 0; r < rows; r++)
@@ -230,11 +255,12 @@ namespace NexusDock.Views
             // Over a dark base so white icons stay readable; strength sets how much color comes through.
             double s = Math.Clamp(S.FrostStrength, 0.1, 0.9);
             byte alpha = (byte)((_noBackdrop ? 1.0 : 0.5 + 0.4 * s) * 255);
-            bool light = Pale, raised = Raised, modern = Modern;
+            bool modern = Modern;
             if (modern)
             {
-                alpha = (byte)(_noBackdrop || raised ? 255 : light ? 231 : 209);
-                s *= light ? .34 : raised ? .40 : .48;
+                // Fixed per surface, strong enough that SignalRGB is clearly visible on every one of them.
+                alpha = ModernAlpha;
+                s = ModernStrength;
             }
             bool vertical = S.Vertical;
             int w = vertical ? rows : cols, h = vertical ? cols : rows;
@@ -257,9 +283,10 @@ namespace NexusDock.Views
                     R = R * 0.92 + 255 * 0.08; G = G * 0.92 + 255 * 0.08; B = B * 0.92 + 255 * 0.08;
                     if (modern)
                     {
-                        R = (light ? 229 : 10) * (1-s) + field[i] * s;
-                        G = (light ? 242 : 21) * (1-s) + field[i+1] * s;
-                        B = (light ? 255 : 43) * (1-s) + field[i+2] * s;
+                        var mb = ModernBase;
+                        R = mb.R * (1-s) + field[i] * s;
+                        G = mb.G * (1-s) + field[i+1] * s;
+                        B = mb.B * (1-s) + field[i+2] * s;
                     }
                     _frostPixels[o] = (byte)Math.Clamp(B, 0, 255);
                     _frostPixels[o + 1] = (byte)Math.Clamp(G, 0, 255);

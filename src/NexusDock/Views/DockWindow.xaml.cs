@@ -481,7 +481,9 @@ namespace NexusDock.Views
 
         private void ApplyTint()
         {
+            if (Modern && !IsFlat) { PaintModernBase(); return; } // modern surfaces have their own fixed tint
             double alpha = _noBackdrop ? Math.Max(0.88, S.Tint) : S.Tint;
+            _modernBasePainted = false;
             VM.TintBrush = Frozen(Color.FromArgb((byte)(alpha * 255), 8, 22, 26));
             // The plain tint replaces the Frosted neon layer, so have that layer rebuilt (and put back) on the next
             // frame. Without this, a restart could leave SignalRGB painting a layer that's no longer on screen.
@@ -2283,7 +2285,7 @@ namespace NexusDock.Views
                 || (S.SignalRgbEnabled && (_srgb.IsStreaming || _lightsWereStreaming))
                 || _neonClock.ElapsedMilliseconds < _pulseUntilMs
                 || !_neonStaticPainted
-                || IsFrosted;
+                || (IsFrosted && !Modern); // modern surfaces only animate while SignalRGB lights them
             bool want = onScreen && moving;
             if (want == _renderLoopOn) return;
             _renderLoopOn = want;

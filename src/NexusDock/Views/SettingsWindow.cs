@@ -567,7 +567,7 @@ namespace NexusDock.Views
             }
             else Pills("Classic", new[] { "Glass", "Frosted", "Flat" }, style, SelectSurface);
             bool litBody = style == "Frosted" || DockSurfaces.ModernStyle(style);
-            if (litBody)
+            if (style == "Frosted")
             {
                 SliderRow("Color strength", 10, 90, Math.Round(S.FrostStrength * 100), v => $"{v:0}%", v => { S.FrostStrength = v / 100; _dock.SaveSettings(); });
                 SliderRow("Softness", 0, 8, S.FrostSoftness, v => $"{v:0}", v => { S.FrostSoftness = (int)Math.Round(v); _dock.SaveSettings(); });
