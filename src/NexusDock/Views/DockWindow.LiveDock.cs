@@ -146,6 +146,7 @@ namespace NexusDock.Views
 
         private Border DockPopupShell(Popup popup, UIElement panel, bool mini = false)
         {
+            if (Modern && mini) return ModernPopupShell(popup, panel); // other pop-ups still use dark text styling
             var glass = new Border
             {
                 Padding = new Thickness(1.5), CornerRadius = new CornerRadius(13),
@@ -168,6 +169,95 @@ namespace NexusDock.Views
             return shell;
         }
 
+        private const double PopupRadius = 20, TileRadius = 16;
+
+        /// <summary>The pop-out frame on the modern surfaces. Spatial: tinted glass with a light rim and a soft drop
+        /// shadow. Neumorphic: the same opaque surface as the dock, lifted by a dark and a light shadow. The shadows
+        /// are separate layers, so animated icons inside never make them redraw.</summary>
+        private Border ModernPopupShell(Popup popup, UIElement panel)
+        {
+            var p = Palette;
+            var radius = new CornerRadius(PopupRadius);
+            var layers = new Grid { Margin = new Thickness(18) }; // room for the shadows inside the pop-up window
+            Border Plate(System.Windows.Media.Effects.Effect effect) => new Border
+            {
+                CornerRadius = radius, IsHitTestVisible = false, Effect = effect,
+                Background = Frozen(Color.FromArgb(p.Soft ? (byte)255 : (byte)1, p.Base.R, p.Base.G, p.Base.B))
+            };
+            if (p.Soft)
+            {
+                layers.Children.Add(Plate(SoftShadow(p.ShadowLight, false, 7, 18)));
+                layers.Children.Add(Plate(SoftShadow(p.ShadowDark, true, 8, 22)));
+            }
+            else
+            {
+                // A shadow follows the alpha of what casts it, so glass casts it from an opaque ring at its edge
+                // (a filled plate would hide the see-through face).
+                var drop = new System.Windows.Media.Effects.DropShadowEffect
+                { Color = Colors.Black, Direction = 270, ShadowDepth = 6, BlurRadius = 26, Opacity = p.LightMode ? .30 : .60 };
+                drop.Freeze();
+                var ring = Plate(drop);
+                ring.Background = null;
+                ring.BorderThickness = new Thickness(2);
+                ring.BorderBrush = Frozen(Color.FromArgb(255, p.PopupBottom.R, p.PopupBottom.G, p.PopupBottom.B));
+                layers.Children.Add(ring);
+            }
+            var face = new Border
+            {
+                CornerRadius = radius, BorderThickness = new Thickness(1), BorderBrush = Frozen(p.Rim),
+                Background = new LinearGradientBrush(
+                    Color.FromArgb(p.PopupAlpha, p.PopupTop.R, p.PopupTop.G, p.PopupTop.B),
+                    Color.FromArgb(p.PopupAlpha, p.PopupBottom.R, p.PopupBottom.G, p.PopupBottom.B), 90)
+            };
+            face.Background.Freeze();
+            layers.Children.Add(face);
+            // SignalRGB lighting the whole body: share the dock's live color field.
+            if (S.SignalRgbEnabled && S.ZoneGlass)
+            {
+                var lit = new Border { CornerRadius = radius, IsHitTestVisible = false, Opacity = .9, Margin = new Thickness(1) };
+                lit.SetBinding(Border.BackgroundProperty, new Binding("TintBrush") { Source = VM });
+                layers.Children.Add(lit);
+            }
+            layers.Children.Add(new Border { CornerRadius = radius, IsHitTestVisible = false, Margin = new Thickness(1), Background = SurfaceFinish });
+            layers.Children.Add(NeonGlow.Mirror(PopupRadius));
+            layers.Children.Add(NeonCore.Mirror(PopupRadius));
+            layers.Children.Add(new Border { Child = panel, Background = Brushes.Transparent });
+            var shell = new Border { UseLayoutRounding = true, SnapsToDevicePixels = true, Background = Brushes.Transparent, Child = layers };
+            shell.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) popup.IsOpen = false; };
+            System.Windows.Documents.TextElement.SetFontFamily(shell, Ui.Font);
+            System.Windows.Documents.TextElement.SetFontSize(shell, 13);
+            System.Windows.Documents.TextElement.SetForeground(shell, Frozen(p.Text));
+            return shell;
+        }
+
+        /// <summary>A rounded button whose fill, edge and hover come from the surface palette.</summary>
+        private Button SurfaceButton(object content, double radius, Brush fill, Brush edge)
+        {
+            var bd = new FrameworkElementFactory(typeof(Border), "Bd");
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
+            bd.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
+            bd.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(BorderBrushProperty));
+            bd.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(BorderThicknessProperty));
+            bd.SetValue(Border.PaddingProperty, new TemplateBindingExtension(PaddingProperty));
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, new TemplateBindingExtension(HorizontalContentAlignmentProperty));
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, new TemplateBindingExtension(VerticalContentAlignmentProperty));
+            bd.AppendChild(cp);
+            var template = new ControlTemplate(typeof(Button)) { VisualTree = bd };
+            var hover = new Trigger { Property = IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, VM.HoverFill, "Bd"));
+            var press = new Trigger { Property = Button.IsPressedProperty, Value = true };
+            press.Setters.Add(new Setter(Border.BackgroundProperty, VM.SelectedFill, "Bd"));
+            template.Triggers.Add(hover);
+            template.Triggers.Add(press);
+            return new Button
+            {
+                Template = template, Content = content, Background = fill, BorderBrush = edge,
+                BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Foreground = Frozen(Palette.Text),
+                HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
+            };
+        }
+
         private void OpenLiveDock(FrameworkElement anchor, AppList group)
         {
             var popup = OpenDockPopup(anchor, out var side);
@@ -181,7 +271,8 @@ namespace NexusDock.Views
             double width = Math.Max(296, layout.Columns * cellWidth);
             if (layout.Rows > 2) width += SystemParameters.VerticalScrollBarWidth;
             width = Math.Min(width, Math.Max(240, work.Width / dpi.DpiScaleX - 64));
-            var panel = new StackPanel { Width = width, Margin = new Thickness(18, 12, 18, 18) };
+            var panel = new StackPanel { Width = width, Margin = Modern ? new Thickness(20, 16, 20, 20) : new Thickness(18, 12, 18, 18) };
+            var pal = Palette;
 
             void Edit()
             {
@@ -190,32 +281,35 @@ namespace NexusDock.Views
             }
 
             var header = new DockPanel();
-            var gear = Ui.Button("\uE713");
+            var gear = Modern ? SurfaceButton("\uE713", 11, Brushes.Transparent, Brushes.Transparent) : Ui.Button("\uE713");
             gear.FontFamily = Ui.Glyphs;
             gear.FontSize = 18;
             gear.Margin = new Thickness(0);
             gear.Padding = new Thickness(7);
-            gear.Foreground = Foreground;
-            gear.Background = VM.ToolFill;
-            gear.BorderBrush = Brushes.Transparent;
+            gear.Foreground = Modern ? Frozen(pal.Mute) : Foreground;
+            if (!Modern) { gear.Background = VM.ToolFill; gear.BorderBrush = Brushes.Transparent; }
+            gear.VerticalAlignment = VerticalAlignment.Center;
             gear.ToolTip = "Edit " + group.Name;
             System.Windows.Automation.AutomationProperties.SetName(gear, "Edit " + group.Name);
             gear.Click += (_, _) => Edit();
             DockPanel.SetDock(gear, Dock.Right);
             header.Children.Add(gear);
-            var title = LiveText(group.Name, 21, Foreground);
+            var title = LiveText(group.Name, Modern ? 20 : 21, Modern ? Frozen(pal.Head) : Foreground);
             title.FontWeight = FontWeights.SemiBold;
+            if (Modern) title.FontFamily = new FontFamily("Segoe UI Variable Display Semibold, Segoe UI Variable Display, Segoe UI");
             title.ToolTip = group.Name;
             title.Margin = new Thickness(0, 0, 10, 0);
             header.Children.Add(title);
             panel.Children.Add(header);
-            panel.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 9, 0, 10) });
+            panel.Children.Add(new Border { Height = 1, Background = Modern ? Frozen(pal.Line) : Ui.Line,
+                Margin = Modern ? new Thickness(0, 12, 0, 8) : new Thickness(0, 9, 0, 10) });
 
             var primary = group.Primary();
             int rowHeight = layout.Size + (group.ShowTileNames ? 52 : 30);
             double viewportHeight = Math.Min(2 * rowHeight, Math.Max(100, work.Height / dpi.DpiScaleY - 220));
             double bar = layout.Rows * rowHeight > viewportHeight ? SystemParameters.VerticalScrollBarWidth : 0;
             var tiles = new Grid { Width = Math.Max(layout.Columns * (layout.Size + 30), width + 12 - bar) };
+            if (Modern) tiles.Margin = new Thickness(4); // room for the soft shadows inside the scroll area
             for (int col = 0; col < layout.Columns; col++) tiles.ColumnDefinitions.Add(new ColumnDefinition());
             for (int row = 0; row < layout.Rows; row++)
                 tiles.RowDefinitions.Add(new RowDefinition { Height = new GridLength(rowHeight) });
@@ -230,13 +324,13 @@ namespace NexusDock.Views
                 string name = EntryName(app);
                 if (group.ShowTileNames)
                 {
-                    var caption = LiveText(name, 13, Foreground);
+                    var caption = LiveText(name, Modern ? 12.5 : 13, Modern ? Frozen(pal.Text) : Foreground);
                     caption.Margin = new Thickness(0, 9, 0, 0);
                     caption.TextAlignment = TextAlignment.Center;
-                    caption.FontWeight = FontWeights.SemiBold;
+                    caption.FontWeight = Modern ? FontWeights.Medium : FontWeights.SemiBold;
                     tile.Children.Add(caption);
                 }
-                var button = Ui.Button("");
+                var button = Modern ? SurfaceButton(tile, TileRadius, VM.TileFill, VM.TileEdge) : Ui.Button("");
                 button.Content = tile;
                 Grid.SetColumn(button, cell.Column);
                 Grid.SetRow(button, cell.Row);
@@ -246,8 +340,7 @@ namespace NexusDock.Views
                 button.Margin = new Thickness(6);
                 button.Padding = new Thickness(7, 4, 7, 4);
                 button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                button.Background = Modern ? VM.TileFill : Frozen(Color.FromArgb(35, 185, 220, 250));
-                if (Modern) button.BorderBrush = VM.TileEdge;
+                if (!Modern) button.Background = Frozen(Color.FromArgb(35, 185, 220, 250));
                 bool launchGroup = app == primary && group.LaunchAll && count > 1;
                 button.ToolTip = name + (launchGroup ? " · Launch all" : app == primary ? " · Primary" : "");
                 System.Windows.Automation.AutomationProperties.SetName(button, (string)button.ToolTip);
@@ -303,21 +396,20 @@ namespace NexusDock.Views
                         tile.Children.Insert(0, initial);
                     }
                 };
-                if (Raised)
+                if (Modern && pal.Soft)
                 {
-                    // Offset highlights and shadows avoid a live blur effect on animated icons.
-                    var depth = new Grid { IsHitTestVisible = false };
+                    // Neumorphic: two soft shadows on plates behind the tile (pressed: they fade, so it sinks in).
+                    var depth = new Grid { IsHitTestVisible = false, Margin = button.Margin, Height = button.Height };
                     Grid.SetColumn(depth, cell.Column);
                     Grid.SetRow(depth, cell.Row);
                     Grid.SetColumnSpan(depth, cell.ColumnSpan);
                     Grid.SetRowSpan(depth, cell.RowSpan);
-                    depth.Children.Add(new Border { Margin = new Thickness(4,4,8,8), CornerRadius = new CornerRadius(9),
-                        BorderThickness = new Thickness(2), BorderBrush = Frozen(Color.FromArgb(86,255,255,255)) });
-                    depth.Children.Add(new Border { Margin = new Thickness(8,8,4,4), CornerRadius = new CornerRadius(9),
-                        BorderThickness = new Thickness(2), BorderBrush = Frozen(Color.FromArgb(74,4,15,37)) });
+                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = VM.TileShadowLight });
+                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = VM.TileShadowDark });
                     tiles.Children.Add(depth);
-                    button.PreviewMouseLeftButtonDown += (_, _) => depth.Opacity = .15;
+                    button.PreviewMouseLeftButtonDown += (_, _) => depth.Opacity = .25;
                     button.LostMouseCapture += (_, _) => depth.Opacity = 1;
+                    button.MouseLeave += (_, _) => depth.Opacity = 1;
                 }
                 tiles.Children.Add(button);
             }
@@ -327,25 +419,29 @@ namespace NexusDock.Views
                 {
                     Content = tiles, MaxHeight = viewportHeight,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(-6, 0, -6, 10)
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = Modern ? new Thickness(-10, 0, -10, 6) : new Thickness(-6, 0, -6, 10)
                 });
             }
             if (group.ShowLiveGauges)
             {
-                var gauges = new UniformGrid { Rows = 1, Margin = new Thickness(0, 2, 0, 15) };
+                var gauges = new UniformGrid { Rows = 1, Margin = Modern ? new Thickness(0) : new Thickness(0, 2, 0, 15) };
                 foreach (var gauge in new[] { VM.Cpu, VM.Gpu, VM.Ram })
                 {
                     if (Modern)
                     {
                         var pair = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-                        var dial = new Controls.RingGauge { Width = 38, Height = 38, ToolTip = gauge.Label };
+                        var dial = new Controls.RingGauge { Width = 40, Height = 40, ToolTip = gauge.Label,
+                            CoreBrush = VM.GaugeCore, TrackBrush = VM.GaugeTrack, TextBrush = VM.GaugeText };
                         dial.SetBinding(Controls.RingGauge.ValueProperty, new Binding("Value") { Source = gauge });
                         dial.SetBinding(Controls.RingGauge.TextProperty, new Binding("Text") { Source = gauge });
                         dial.SetBinding(Controls.RingGauge.RingBrushProperty, new Binding("Brush") { Source = gauge });
                         dial.SetBinding(Controls.RingGauge.IsAlertProperty, new Binding("IsAlert") { Source = gauge });
                         pair.SetBinding(ToolTipProperty, new Binding("Detail") { Source = gauge });
                         pair.Children.Add(dial);
-                        pair.Children.Add(LiveText("  " + gauge.Label, 12, Foreground));
+                        var label = LiveText(gauge.Label, 12, Frozen(pal.Mute));
+                        label.Margin = new Thickness(9, 0, 0, 0);
+                        label.FontWeight = FontWeights.Medium;
+                        pair.Children.Add(label);
                         gauges.Children.Add(pair);
                         continue;
                     }
@@ -355,7 +451,20 @@ namespace NexusDock.Views
                     value.SetBinding(ToolTipProperty, new Binding("Detail") { Source = gauge });
                     gauges.Children.Add(value);
                 }
-                panel.Children.Add(gauges);
+                if (Modern)
+                {
+                    // One quiet strip holds the three gauges, so they line up with the tiles above and the button below.
+                    var strip = new Border
+                    {
+                        Child = gauges, CornerRadius = new CornerRadius(14), Padding = new Thickness(6, 9, 6, 9),
+                        Margin = new Thickness(0, 4, 0, 16), BorderThickness = new Thickness(1),
+                        Background = pal.Soft ? Frozen(pal.Selected) : VM.TileFill,
+                        BorderBrush = pal.Soft ? Frozen(pal.ShadowLight) : Frozen(pal.Line)
+                    };
+                    if (pal.Soft) strip.BorderThickness = new Thickness(0, 0, 1, 1); // a pressed-in tray: lit lower edge
+                    panel.Children.Add(strip);
+                }
+                else panel.Children.Add(gauges);
             }
 
             var launch = new LaunchButton
@@ -368,7 +477,8 @@ namespace NexusDock.Views
             launch.Style = (Style)FindResource("LiveDockAction");
             launch.FontWeight = FontWeights.SemiBold;
             launch.Margin = new Thickness(0);
-            launch.Padding = new Thickness(12, 10, 12, 10);
+            launch.Padding = new Thickness(12, 11, 12, 11);
+            if (Modern) launch.Tag = new CornerRadius(13);
             launch.Click += async (_, _) =>
             {
                 if (primary == null) { Edit(); return; }

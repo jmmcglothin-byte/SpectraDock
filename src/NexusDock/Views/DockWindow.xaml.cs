@@ -2133,7 +2133,7 @@ namespace NexusDock.Views
             {
                 var n = await Task.Run(() => ConnectivityService.ReadAsync());
                 _net = n;
-                var dim = Frozen(Color.FromArgb(110, 234, 255, 251));
+                var dim = Modern ? VM.MuteText : Frozen(Color.FromArgb(110, 234, 255, 251));
 
                 VM.WifiVisibility = n.WifiAdapter ? Visibility.Visible : Visibility.Collapsed;
                 VM.WifiBrush = n.WifiConnected ? VM.PrimaryBrush : dim;

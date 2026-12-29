@@ -87,6 +87,7 @@ namespace NexusDock.Views
                 Native.DwmSetWindowAttribute(Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
                 Native.DwmSetWindowAttribute(Handle, Native.DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
                 HwndSource.FromHwnd(Handle).AddHook(KeepEdgeOnResize);
+                _dock.ApplyWindowTheme(Handle);
             };
             Loaded += (s, e) => PlaceOnScreen();
             LocationChanged += (s, e) => { if (IsLoaded && _moving) { Layout.X = Left; Layout.Y = Top; } };
@@ -98,7 +99,8 @@ namespace NexusDock.Views
             _flat = flat; _noBackdrop = noBackdrop;
             Foreground = _dock.Foreground;
             _finish.Background = flat ? null : _dock.SurfaceFinish;
-            _tint.BorderBrush = flat ? Brushes.Transparent : new SolidColorBrush(Color.FromArgb(0x30, 255, 255, 255));
+            _tint.BorderBrush = flat ? Brushes.Transparent : _dock.SurfaceRim;
+            _dock.ApplyWindowTheme(Handle);
             if (Handle == IntPtr.Zero || noBackdrop) return;
             int backdrop = flat ? 1 : Native.DWMSBT_TRANSIENTWINDOW;
             Native.DwmSetWindowAttribute(Handle, Native.DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));

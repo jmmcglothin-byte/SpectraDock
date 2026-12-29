@@ -15,6 +15,16 @@ namespace NexusDock.Controls
             typeof(RingGauge), new FrameworkPropertyMetadata("--", FrameworkPropertyMetadataOptions.AffectsRender));
         public static readonly DependencyProperty RingBrushProperty = DependencyProperty.Register(nameof(RingBrush), typeof(Brush),
             typeof(RingGauge), new FrameworkPropertyMetadata(Brushes.Teal, FrameworkPropertyMetadataOptions.AffectsRender));
+        public static readonly DependencyProperty CoreBrushProperty = DependencyProperty.Register(nameof(CoreBrush), typeof(Brush),
+            typeof(RingGauge), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        public static readonly DependencyProperty TrackBrushProperty = DependencyProperty.Register(nameof(TrackBrush), typeof(Brush),
+            typeof(RingGauge), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        public static readonly DependencyProperty TextBrushProperty = DependencyProperty.Register(nameof(TextBrush), typeof(Brush),
+            typeof(RingGauge), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+        /// <summary>Surface colors for the disc, track and number; null keeps the classic dark gauge.</summary>
+        public Brush CoreBrush { get => (Brush)GetValue(CoreBrushProperty); set => SetValue(CoreBrushProperty, value); }
+        public Brush TrackBrush { get => (Brush)GetValue(TrackBrushProperty); set => SetValue(TrackBrushProperty, value); }
+        public Brush TextBrush { get => (Brush)GetValue(TextBrushProperty); set => SetValue(TextBrushProperty, value); }
         public static readonly DependencyProperty IsAlertProperty = DependencyProperty.Register(nameof(IsAlert), typeof(bool),
             typeof(RingGauge), new FrameworkPropertyMetadata(false, OnAlertChanged));
 
@@ -23,8 +33,8 @@ namespace NexusDock.Controls
         public Brush RingBrush { get => (Brush)GetValue(RingBrushProperty); set => SetValue(RingBrushProperty, value); }
         public bool IsAlert { get => (bool)GetValue(IsAlertProperty); set => SetValue(IsAlertProperty, value); }
 
-        private static readonly Brush TrackBrush = Freeze(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)));
-        private static readonly Brush InnerBrush = Freeze(new SolidColorBrush(Color.FromArgb(198, 10, 24, 38)));
+        private static readonly Brush DefaultTrack = Freeze(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)));
+        private static readonly Brush DefaultCore = Freeze(new SolidColorBrush(Color.FromArgb(198, 10, 24, 38)));
         private static readonly Brush AlertBrush = Freeze(new SolidColorBrush(Color.FromRgb(255, 77, 77)));
         private static readonly Typeface Face = new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"),
             FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -56,8 +66,8 @@ namespace NexusDock.Controls
             var center = new Point(ActualWidth / 2, ActualHeight / 2);
             double radius = size / 2 - thick / 2;
 
-            dc.DrawEllipse(InnerBrush, null, center, radius - thick / 2, radius - thick / 2);
-            DrawArc(dc, center, radius, 120, 300, new Pen(TrackBrush, thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+            dc.DrawEllipse(CoreBrush ?? DefaultCore, null, center, radius - thick / 2, radius - thick / 2);
+            DrawArc(dc, center, radius, 120, 300, new Pen(TrackBrush ?? DefaultTrack, thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
 
             double v = Math.Clamp(Value, 0, 1);
             Brush brush = IsAlert ? AlertBrush : RingBrush;
@@ -70,7 +80,7 @@ namespace NexusDock.Controls
             }
 
             var ft = new FormattedText(Text ?? "", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face,
-                Math.Max(9, size * 0.28), Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                Math.Max(9, size * 0.28), TextBrush ?? Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
             dc.DrawText(ft, new Point(center.X - ft.Width / 2, center.Y - ft.Height / 2));
         }
 

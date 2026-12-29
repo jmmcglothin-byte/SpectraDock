@@ -33,10 +33,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#22FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding DataContext.HoverFill, RelativeSource={RelativeSource AncestorType=Window}}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{Binding DataContext.SelectedFill, RelativeSource={RelativeSource AncestorType=Window}}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -70,22 +70,25 @@
                 <Border x:Name="CpuGauge" Tag="cpu" Margin="3" Background="Transparent" Cursor="Hand" ToolTip="{Binding Cpu.Detail}">
                     <StackPanel>
                         <c:RingGauge Width="{Binding GaugeSize}" Height="{Binding GaugeSize}" Value="{Binding Cpu.Value}" Text="{Binding Cpu.Text}"
-                                     RingBrush="{Binding Cpu.Brush}" IsAlert="{Binding Cpu.IsAlert}" />
-                        <TextBlock Text="CPU" FontSize="{Binding GaugeLabelSize}" Opacity="0.65" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                                     RingBrush="{Binding Cpu.Brush}" IsAlert="{Binding Cpu.IsAlert}"
+                                     CoreBrush="{Binding GaugeCore}" TrackBrush="{Binding GaugeTrack}" TextBrush="{Binding GaugeText}" />
+                        <TextBlock Text="CPU" FontSize="{Binding GaugeLabelSize}" Foreground="{Binding MuteText}" HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
                 </Border>
                 <Border x:Name="GpuGauge" Tag="gpu" Margin="3" Background="Transparent" Cursor="Hand" ToolTip="{Binding Gpu.Detail}">
                     <StackPanel>
                         <c:RingGauge Width="{Binding GaugeSize}" Height="{Binding GaugeSize}" Value="{Binding Gpu.Value}" Text="{Binding Gpu.Text}"
-                                     RingBrush="{Binding Gpu.Brush}" IsAlert="{Binding Gpu.IsAlert}" />
-                        <TextBlock Text="GPU" FontSize="{Binding GaugeLabelSize}" Opacity="0.65" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                                     RingBrush="{Binding Gpu.Brush}" IsAlert="{Binding Gpu.IsAlert}"
+                                     CoreBrush="{Binding GaugeCore}" TrackBrush="{Binding GaugeTrack}" TextBrush="{Binding GaugeText}" />
+                        <TextBlock Text="GPU" FontSize="{Binding GaugeLabelSize}" Foreground="{Binding MuteText}" HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
                 </Border>
                 <Border x:Name="RamGauge" Tag="ram" Margin="3" Background="Transparent" Cursor="Hand" ToolTip="{Binding Ram.Detail}">
                     <StackPanel>
                         <c:RingGauge Width="{Binding GaugeSize}" Height="{Binding GaugeSize}" Value="{Binding Ram.Value}" Text="{Binding Ram.Text}"
-                                     RingBrush="{Binding Ram.Brush}" IsAlert="{Binding Ram.IsAlert}" />
-                        <TextBlock Text="RAM" FontSize="{Binding GaugeLabelSize}" Opacity="0.65" HorizontalAlignment="Center" Margin="0,1,0,0" />
+                                     RingBrush="{Binding Ram.Brush}" IsAlert="{Binding Ram.IsAlert}"
+                                     CoreBrush="{Binding GaugeCore}" TrackBrush="{Binding GaugeTrack}" TextBrush="{Binding GaugeText}" />
+                        <TextBlock Text="RAM" FontSize="{Binding GaugeLabelSize}" Foreground="{Binding MuteText}" HorizontalAlignment="Center" Margin="0,2,0,0" />
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -114,7 +117,7 @@
                                         Value="{Binding DataContext.AccentBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <Setter TargetName="TabButton" Property="Foreground"
                                         Value="{Binding DataContext.AccentBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                <Setter TargetName="TabButton" Property="Background" Value="#1AFFD60A" />
+                                <Setter TargetName="TabButton" Property="Background" Value="{Binding DataContext.SelectedFill, RelativeSource={RelativeSource AncestorType=Window}}" />
                             </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
@@ -146,6 +149,15 @@
                                 <TextBlock Text="{Binding Name}" FontSize="10" Opacity="0.8" TextTrimming="CharacterEllipsis" TextAlignment="Center"
                                            VerticalAlignment="Bottom" Margin="2,0,2,7"
                                            Visibility="{Binding DataContext.LabelVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <!-- Neumorphic: the tile's two soft shadows, on their own layers so animated icons never re-render them. -->
+                                <Border Margin="6,4,6,8" VerticalAlignment="Top" IsHitTestVisible="False"
+                                        Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" Effect="{Binding DataContext.TileShadowLight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Visibility="{Binding DataContext.TileShadowVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}" CornerRadius="{Binding DataContext.IconCorner, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Border Margin="6,4,6,8" VerticalAlignment="Top" IsHitTestVisible="False"
+                                        Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" Effect="{Binding DataContext.TileShadowDark, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Visibility="{Binding DataContext.TileShadowVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}" CornerRadius="{Binding DataContext.IconCorner, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <Border x:Name="Tile" Margin="6,4,6,8" Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" BorderBrush="{Binding DataContext.TileEdge, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="1" VerticalAlignment="Top"
                                         Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}"
                                         CornerRadius="{Binding DataContext.IconCorner, RelativeSource={RelativeSource AncestorType=Window}}">
@@ -172,7 +184,7 @@
                                 <Trigger SourceName="Slot" Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Tile" Property="BorderBrush"
                                             Value="{Binding DataContext.AccentBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                    <Setter TargetName="Tile" Property="Background" Value="#22FFFFFF" />
+                                    <Setter TargetName="Tile" Property="Background" Value="{Binding DataContext.HoverFill, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 </Trigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

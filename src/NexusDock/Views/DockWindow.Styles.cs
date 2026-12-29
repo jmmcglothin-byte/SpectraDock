@@ -32,30 +32,70 @@ namespace NexusDock.Views
         private bool Pale => DockSurfaces.Light(S.DockStyle);
         private bool Raised => DockSurfaces.Raised(S.DockStyle);
 
-        // Frozen once per style change. Only the small shared color field updates during playback.
-        private static Brush Bevel(Color top, Color middle, Color bottom)
+        internal Brush SurfaceFinish { get; private set; } = FinishBrush;
+        /// <summary>The design values of the current modern surface (Spatial Dark when a classic style is chosen).</summary>
+        internal SurfacePalette Palette { get; private set; } = SurfacePalette.For("Spatial Dark");
+        internal Brush SurfaceRim => Modern ? MakeFrozen(Palette.Rim) : EdgeLine;
+
+        private static Brush Vertical(Color top, Color bottom)
         {
-            var b = new LinearGradientBrush(top, bottom, 58);
-            b.GradientStops.Add(new GradientStop(middle, .48));
+            var b = new LinearGradientBrush(top, bottom, new Point(0, 0), new Point(0, 1));
             b.Freeze();
             return b;
         }
+        private static Brush Diagonal(Color from, Color to)
+        {
+            var b = new LinearGradientBrush(from, to, new Point(0, 0), new Point(1, 1));
+            b.Freeze();
+            return b;
+        }
+        internal static System.Windows.Media.Effects.DropShadowEffect SoftShadow(Color color, bool dark, double depth = 4, double blur = 10)
+        {
+            var e = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                Color = color, Direction = dark ? 315 : 135, ShadowDepth = depth, BlurRadius = blur,
+                Opacity = 1, RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
+            };
+            e.Freeze();
+            return e;
+        }
 
-        internal Brush SurfaceFinish { get; private set; } = FinishBrush;
         private void SetSurface()
         {
-            Foreground = MakeFrozen(Pale ? Color.FromRgb(12,30,57) : Color.FromRgb(234,255,251));
-            Color Shine(byte a) => Color.FromArgb(a,255,255,255);
-            Color Shade(byte a) => Color.FromArgb(a,8,21,48);
-            SurfaceFinish = !Modern ? FinishBrush : Raised
-                ? Bevel(Shine(42), Shine(0), Shade(24))
-                : Bevel(Shine(62), Shine(3), Pale ? Shine(27) : Shade(50));
-            VM.TileFill = !Modern ? MakeFrozen(Shine(20)) : Raised
-                ? Bevel(Shine(72), Pale ? Shine(32) : Shine(17), Shade(43))
-                : Bevel(Shine(56), Pale ? Shine(42) : Shade(77), Pale ? Shine(19) : Shade(36));
-            VM.TileEdge = !Modern ? MakeFrozen(Shine(38)) :
-                Bevel(Shine(157), Shine(47), Raised ? Shade(105) : Shine(82));
-            VM.ToolFill = Modern ? VM.TileFill : Brushes.Transparent;
+            Color Shine(byte a) => Color.FromArgb(a, 255, 255, 255);
+            if (!Modern)
+            {
+                // Classic Glass / Frosted / Flat keep their original look.
+                Palette = SurfacePalette.For("Spatial Dark");
+                Foreground = MakeFrozen(Color.FromRgb(234, 255, 251));
+                SurfaceFinish = FinishBrush;
+                VM.TileFill = MakeFrozen(Shine(20));
+                VM.TileEdge = MakeFrozen(Shine(38));
+                VM.ToolFill = Brushes.Transparent;
+                VM.HoverFill = MakeFrozen(Shine(0x22));
+                VM.SelectedFill = MakeFrozen(Color.FromArgb(0x1A, 0xFF, 0xD6, 0x0A));
+                VM.GaugeCore = null; VM.GaugeTrack = null; VM.GaugeText = null;
+                VM.MuteText = MakeFrozen(Color.FromArgb(0xA6, 234, 255, 251));
+                VM.TileShadowDark = VM.TileShadowLight = null;
+                return;
+            }
+            var p = Palette = SurfacePalette.For(S.DockStyle);
+            Foreground = MakeFrozen(p.Text);
+            // Spatial: a soft sheen across the top of the glass. Neumorphic: a faint light from the top left.
+            SurfaceFinish = p.Soft
+                ? Diagonal(Shine(p.LightMode ? (byte)0x40 : (byte)0x0C), Shine(0))
+                : Vertical(Shine(p.LightMode ? (byte)0x55 : (byte)0x1E), Shine(0));
+            VM.TileFill = Diagonal(p.CardTop, p.CardBottom);
+            VM.TileEdge = MakeFrozen(p.CardEdge);
+            VM.ToolFill = Brushes.Transparent; // tools and tabs stay flat until hovered or selected
+            VM.HoverFill = MakeFrozen(p.Hover);
+            VM.SelectedFill = MakeFrozen(p.Selected);
+            VM.GaugeCore = MakeFrozen(p.GaugeCore);
+            VM.GaugeTrack = MakeFrozen(p.GaugeTrack);
+            VM.GaugeText = MakeFrozen(p.GaugeText);
+            VM.MuteText = MakeFrozen(p.Mute);
+            VM.TileShadowDark = p.Soft ? SoftShadow(p.ShadowDark, true) : null;
+            VM.TileShadowLight = p.Soft ? SoftShadow(p.ShadowLight, false) : null;
         }
         private bool IsFlat => EffectiveStyle == "Flat";
         private bool IsFrosted => Modern || EffectiveStyle == "Frosted";
@@ -83,7 +123,8 @@ namespace NexusDock.Views
             if (_hwnd != IntPtr.Zero && !_noBackdrop) Native.DwmSetWindowAttribute(_hwnd, Native.DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));
             SetSurface();
             GlassFinish.Background = IsFlat ? null : SurfaceFinish;
-            TintLayer.BorderBrush = IsFlat ? Brushes.Transparent : EdgeLine;
+            TintLayer.BorderBrush = IsFlat ? Brushes.Transparent : SurfaceRim;
+            ApplyWindowTheme(_hwnd);
             foreach (var f in FloatingPanels) f.ApplyStyle(IsFlat, _noBackdrop);
 
             _frostBmp = null; // rebuilt on the next frame if Frosted
@@ -104,9 +145,18 @@ namespace NexusDock.Views
         // apply to classic Frosted, so they can no longer wash a modern surface in color.
         private const int ModernSoftness = 2;
         private double ModernStrength => Pale ? .62 : Raised ? .66 : .74;
-        private Color ModernBase => Pale ? Color.FromRgb(229, 242, 255) : Color.FromRgb(10, 21, 43);
-        private byte ModernAlpha => (byte)(_noBackdrop || Raised ? 255 : Pale ? 231 : 209);
+        private Color ModernBase => Palette.Base;
+        private byte ModernAlpha => _noBackdrop ? (byte)255 : Palette.DockAlpha;
         private bool _modernBasePainted;
+
+        /// <summary>Light surfaces need Windows' light acrylic behind them; dark ones the dark acrylic.
+        /// (Dark acrylic under a light surface is what made Spatial Light look grey.)</summary>
+        internal void ApplyWindowTheme(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            int dark = Modern && Pale ? 0 : 1;
+            Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+        }
 
         /// <summary>A modern surface with no SignalRGB body lighting: one plain, frozen brush (no per-frame work).</summary>
         private void PaintModernBase()

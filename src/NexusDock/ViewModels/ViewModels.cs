@@ -124,6 +124,20 @@ namespace NexusDock.ViewModels
         public Brush TileFill { get => _tileFill; set => Set(ref _tileFill, value); }
         public Brush TileEdge { get => _tileEdge; set => Set(ref _tileEdge, value); }
         public Brush ToolFill { get => _toolFill; set => Set(ref _toolFill, value); }
+        // Surface design values (set per style; see SurfacePalette).
+        private Brush _hoverFill = new SolidColorBrush(Color.FromArgb(0x22, 255, 255, 255)), _selectedFill = new SolidColorBrush(Color.FromArgb(0x1A, 0xFF, 0xD6, 0x0A));
+        public Brush HoverFill { get => _hoverFill; set => Set(ref _hoverFill, value); }
+        public Brush SelectedFill { get => _selectedFill; set => Set(ref _selectedFill, value); }
+        private Brush _gaugeCore, _gaugeTrack, _gaugeText, _muteText = new SolidColorBrush(Color.FromArgb(0xA6, 234, 255, 251));
+        public Brush GaugeCore { get => _gaugeCore; set => Set(ref _gaugeCore, value); }
+        public Brush GaugeTrack { get => _gaugeTrack; set => Set(ref _gaugeTrack, value); }
+        public Brush GaugeText { get => _gaugeText; set => Set(ref _gaugeText, value); }
+        public Brush MuteText { get => _muteText; set => Set(ref _muteText, value); }
+        private System.Windows.Media.Effects.Effect _tileShadowDark, _tileShadowLight;
+        /// <summary>Neumorphic only: the two soft shadows behind each tile (null on other surfaces).</summary>
+        public System.Windows.Media.Effects.Effect TileShadowDark { get => _tileShadowDark; set { if (Set(ref _tileShadowDark, value)) Raise(nameof(TileShadowVisibility)); } }
+        public System.Windows.Media.Effects.Effect TileShadowLight { get => _tileShadowLight; set => Set(ref _tileShadowLight, value); }
+        public Visibility TileShadowVisibility => _tileShadowDark != null ? Visibility.Visible : Visibility.Collapsed;
         private Brush _tint = new SolidColorBrush(Color.FromArgb(80, 8, 22, 26)); public Brush TintBrush { get => _tint; set => Set(ref _tint, value); }
 
         private bool _showMedia; public bool ShowMedia { get => _showMedia; set { if (Set(ref _showMedia, value)) Raise(nameof(MediaVisibility)); } }
