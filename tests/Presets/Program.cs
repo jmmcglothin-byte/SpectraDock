@@ -34,13 +34,15 @@ void Check(bool ok) { if (!ok) throw new Exception("Preset assertion failed"); }
     Check(NudgePlan.Place(otherApp,secondary,new[] {new Box(-100,0,100,1080)}) == new Box(-900,100,800,500));
     Check(NudgePlan.Place(otherApp,secondary,new[] {leftDock}) == otherApp);
     Check(NudgePlan.Excluded("Code.exe, opera; Game","code") && !NudgePlan.Excluded("Code.exe","cod"));
-    // A full-height snapped window beside a left dock is trimmed to the dock's edge, not moved.
+    // A small overlap with the dock: the window slides just clear.
+    Check(NudgePlan.Resolve(appBox,deskArea,new[] {leftDock}) == new Box(96,200,800,820));
+    // A tall window just touching a bottom panel is trimmed a few pixels, not thrown across the screen.
+    Check(NudgePlan.Resolve(new Box(300,0,1100,1400),new Box(0,0,1800,1440),new[] {new Box(224,1384,366,56)}) == new Box(300,0,1100,1384));
+    // A window snapped beside a left dock is trimmed to the dock's edge.
     var snapped = new Box(0,0,960,1040);
-    Check(NudgePlan.Fit(snapped,new Box(0,0,1920,1040),new Box(0,0,104,1040),0) == new Box(104,0,856,1040));
-    // Bottom dock: the window keeps its top and width and stops at the dock's top.
-    Check(NudgePlan.Fit(new Box(100,100,800,960),new Box(0,0,1920,1080),new Box(400,980,900,100),3) == new Box(100,100,800,880));
-    // Not enough room left: leave it alone.
-    Check(NudgePlan.Fit(snapped,new Box(0,0,300,1040),new Box(0,0,200,1040),0) == snapped);
+    Check(NudgePlan.Resolve(snapped,new Box(0,0,1920,1040),new[] {new Box(0,0,104,1040)}) == new Box(104,0,856,1040));
+    // Nothing fits: leave it alone.
+    Check(NudgePlan.Resolve(new Box(0,0,300,1040),new Box(0,0,300,1040),new[] {new Box(0,0,200,1040)}) == new Box(0,0,300,1040));
     Check(Settings.CreateDefault().SwitchMode == "Smart Nudge");
 }
 Check(Settings.CreateDefault().DockStyle == "Spatial Dark");

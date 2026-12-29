@@ -194,6 +194,7 @@ namespace NexusDock.Services
             s.Panels ??= new System.Collections.Generic.List<PanelLayout>();
             s.HiddenModules ??= new System.Collections.Generic.List<string>();
             MigrateModuleSwitches(s);
+            if (!s.NudgeGapTightened) { if (s.NudgeGap == 8) s.NudgeGap = 4; s.NudgeGapTightened = true; }
             NormalizeLayout(s);
             s.Tint = Math.Clamp(s.Tint, 0.05, 0.85);
             s.MainGaugeSize = Math.Clamp(s.MainGaugeSize, Settings.MinGaugeSize, Settings.MaxGaugeSize);

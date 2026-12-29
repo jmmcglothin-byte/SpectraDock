@@ -151,8 +151,6 @@ public partial class DockWindow
         return true;
     }
 
-    private uint DockEdge => S.Vertical ? (S.VerticalEdge == "Left" ? 0u : 2u) : (S.HorizontalEdge == "Top" ? 1u : 3u);
-
     private void ClearWindow(IntPtr h)
     {
         if (!KeepsWindowsClear || _hiddenByUser || _windowsStopped || _editMode || _game.Active) return;
@@ -165,11 +163,10 @@ public partial class DockWindow
 
         int gap = Math.Clamp(S.NudgeGap, 0, 32);
         var obstacles = new List<Box>();
-        Box main = Box.Empty;
         bool reserve = S.SwitchMode == "Reserved Space";
         if (IsVisible && Native.MonitorFromWindow(_hwnd, 2) == monitor && Native.GetWindowRect(_hwnd, out var dr))
         {
-            main = BoundsOf(dr);
+            var main = BoundsOf(dr);
             main.Inflate(gap, gap);
             // Reserved Space: Windows has already taken the band out of the work area; keep floating windows out too.
             if (reserve && !_lastBand.IsEmpty) main = Box.Union(main, _lastBand);
@@ -188,13 +185,8 @@ public partial class DockWindow
         // Room to move: the monitor's work area (plus the reserved band, which the window may be partly inside).
         var room = work;
         if (reserve && !_lastBand.IsEmpty) room = Box.Union(work, Box.Intersect(_lastBand, BoundsOf(info.rcMonitor)));
-        var target = NudgePlan.Place(visible, room, obstacles);
-        if (target == visible || obstacles.Any(target.IntersectsWith))
-        {
-            if (main.IsEmpty || !visible.IntersectsWith(main)) return;
-            target = NudgePlan.Fit(visible, room, main, DockEdge);
-            if (target == visible || obstacles.Any(target.IntersectsWith)) return;
-        }
+        var target = NudgePlan.Resolve(visible, room, obstacles);
+        if (target == visible || obstacles.Any(target.IntersectsWith)) return;
 
         // Give up on a window that keeps putting itself back (it would be a tug of war).
         long now = Environment.TickCount64;

@@ -196,7 +196,9 @@ namespace NexusDock.Models
         public string SwitchMode { get; set; } = "Smart Nudge";
         public int NudgeDelayMs { get; set; } = 1500;
         public int NudgeMotionMs { get; set; } = 120;
-        public int NudgeGap { get; set; } = 8;
+        public int NudgeGap { get; set; } = 4;
+        /// <summary>Set once the old 8 px default clearance has been moved to the tighter 4 px.</summary>
+        public bool NudgeGapTightened { get; set; }
         public bool NudgePanels { get; set; } = true;
         public string NudgeExclusions { get; set; } = "";
         public bool EdgeGlow { get; set; } = true;        // kept so old settings files still load

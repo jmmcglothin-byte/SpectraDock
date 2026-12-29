@@ -38,25 +38,51 @@ internal static class NudgePlan
     }
 
     /// <summary>
-    /// When no move clears the dock (a tall snapped window beside a side dock, say), keep the window where it is
-    /// and trim it back to the dock's edge, the way the classic taskbar's work area does.
-    /// edge: 0 left, 1 top, 2 right, 3 bottom (the screen edge the dock sits on).
+    /// The smallest change that clears every obstacle: slide the window (Place), or trim the edges that overlap,
+    /// whichever moves less. A window barely touching a panel gets a few pixels trimmed instead of being thrown
+    /// across the screen; a window snapped to a screen edge is trimmed rather than pushed off its snap.
     /// </summary>
-    internal static Rectangle Fit(Rectangle original, Rectangle work, Rectangle dock, uint edge)
+    internal static Rectangle Resolve(Rectangle original, Rectangle work, IReadOnlyList<Rectangle> obstacles)
     {
-        int left = work.Left, top = work.Top, right = work.Right, bottom = work.Bottom;
-        switch (edge)
+        if (!obstacles.Any(original.IntersectsWith)) return original;
+        var moved = Place(original, work, obstacles);
+        double moveCost = moved == original || obstacles.Any(moved.IntersectsWith)
+            ? double.MaxValue
+            : Math.Sqrt(Math.Pow(moved.X - original.X, 2) + Math.Pow(moved.Y - original.Y, 2));
+        var trimmed = Trim(original, obstacles, out double trimCost);
+        bool snapped = original.Left - work.Left <= 2 || work.Right - original.Right <= 2 ||
+                       original.Top - work.Top <= 2 || work.Bottom - original.Bottom <= 2;
+        if (trimCost < moveCost || (snapped && trimCost <= moveCost)) return trimmed;
+        return moveCost == double.MaxValue ? original : moved;
+    }
+
+    private const int MinWidth = 240, MinHeight = 160;
+
+    /// <summary>Cuts each overlapping obstacle off the window's nearest side. trimCost is MaxValue if it can't.</summary>
+    internal static Rectangle Trim(Rectangle original, IReadOnlyList<Rectangle> obstacles, out double trimCost)
+    {
+        var r = original;
+        trimCost = 0;
+        for (int pass = 0; pass < obstacles.Count * 2 + 2; pass++)
         {
-            case 0: left = Math.Max(left, dock.Right); break;
-            case 1: top = Math.Max(top, dock.Bottom); break;
-            case 2: right = Math.Min(right, dock.Left); break;
-            default: bottom = Math.Min(bottom, dock.Top); break;
+            var hit = obstacles.FirstOrDefault(r.IntersectsWith);
+            if (hit.IsEmpty) return r;
+            Rectangle best = Rectangle.Empty;
+            int bestCut = int.MaxValue;
+            void Try(Rectangle c, int cut)
+            {
+                if (cut > 0 && cut < bestCut && c.Width >= MinWidth && c.Height >= MinHeight) { best = c; bestCut = cut; }
+            }
+            Try(Rectangle.FromLTRB(hit.Right, r.Top, r.Right, r.Bottom), hit.Right - r.Left);   // cut the left side
+            Try(Rectangle.FromLTRB(r.Left, r.Top, hit.Left, r.Bottom), r.Right - hit.Left);     // cut the right side
+            Try(Rectangle.FromLTRB(r.Left, hit.Bottom, r.Right, r.Bottom), hit.Bottom - r.Top); // cut the top
+            Try(Rectangle.FromLTRB(r.Left, r.Top, r.Right, hit.Top), r.Bottom - hit.Top);       // cut the bottom
+            if (bestCut == int.MaxValue) break;
+            r = best;
+            trimCost += bestCut;
         }
-        // Cut off only what overlaps the dock's side; every other edge stays where it was.
-        var trimmed = Rectangle.FromLTRB(Math.Max(original.Left, left), Math.Max(original.Top, top),
-            Math.Min(original.Right, right), Math.Min(original.Bottom, bottom));
-        if (trimmed.Width < 200 || trimmed.Height < 150) return original; // the room left is too small to be useful
-        return trimmed;
+        trimCost = double.MaxValue;
+        return original;
     }
 
     internal static bool Excluded(string names, string process) =>
