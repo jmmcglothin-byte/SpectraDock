@@ -52,6 +52,7 @@ namespace NexusDock.Views
         private void RemoveAltTabHook()
         {
             CancelSwitch();
+            StopClearance();
             ReleaseReservation();
             if (_kbHook != IntPtr.Zero) { UnhookWindowsHookEx(_kbHook); _kbHook = IntPtr.Zero; }
         }
@@ -109,15 +110,18 @@ namespace NexusDock.Views
             }));
         }
 
+        /// <summary>Reserved Space keeps the main dock above apps, like the taskbar, except while a game is full screen.</summary>
+        private bool PinnedOnTop => S.DockOnTop || (S.SwitchMode == "Reserved Space" && !_game.Active);
+
         private void RestoreDockLayer()
         {
             if (_altTabOn || _switchHold || _editMode || _windowsStopped) return;
-            Topmost = S.DockOnTop;
+            Topmost = PinnedOnTop;
             foreach (var panel in FloatingPanels) panel.Topmost = S.DockOnTop;
             if (S.DockOnTop || _hiddenByUser) return;
             var fg = GetForegroundWindow();
             if ((fg != IntPtr.Zero && fg == _hwnd) || FloatingPanels.Any(p => p.Handle != IntPtr.Zero && p.Handle == fg)) return;
-            if (IsVisible) DockLayer.Lower(_hwnd);
+            if (IsVisible && !PinnedOnTop) DockLayer.Lower(_hwnd);
             foreach (var panel in FloatingPanels)
                 if (panel.IsVisible) DockLayer.Lower(panel.Handle);
         }

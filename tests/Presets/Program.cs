@@ -34,6 +34,13 @@ void Check(bool ok) { if (!ok) throw new Exception("Preset assertion failed"); }
     Check(NudgePlan.Place(otherApp,secondary,new[] {new Box(-100,0,100,1080)}) == new Box(-900,100,800,500));
     Check(NudgePlan.Place(otherApp,secondary,new[] {leftDock}) == otherApp);
     Check(NudgePlan.Excluded("Code.exe, opera; Game","code") && !NudgePlan.Excluded("Code.exe","cod"));
+    // A full-height snapped window beside a left dock is trimmed to the dock's edge, not moved.
+    var snapped = new Box(0,0,960,1040);
+    Check(NudgePlan.Fit(snapped,new Box(0,0,1920,1040),new Box(0,0,104,1040),0) == new Box(104,0,856,1040));
+    // Bottom dock: the window keeps its width and stops at the dock's top.
+    Check(NudgePlan.Fit(new Box(100,100,800,960),new Box(0,0,1920,1080),new Box(400,980,900,100),3) == new Box(100,20,800,960));
+    // Not enough room left: leave it alone.
+    Check(NudgePlan.Fit(snapped,new Box(0,0,300,1040),new Box(0,0,200,1040),0) == snapped);
     Check(Settings.CreateDefault().SwitchMode == "Smart Nudge");
 }
 Check(Settings.CreateDefault().DockStyle == "Spatial Dark");

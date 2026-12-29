@@ -530,26 +530,22 @@ namespace NexusDock.Views
             Pills("Window behavior", new[] { "Smart Nudge", "Overlay", "Reserved Space" }, S.SwitchMode,
                 v => { S.SwitchMode = v; Changed(); Rebuild(); });
             bool reserve = S.SwitchMode == "Reserved Space";
-            Hint(reserve ? "Windows reserves the main dock edge for maximized apps while the dock is enabled. Floating panels stay independent."
+            Hint(reserve ? "Works like the classic taskbar: the dock's edge is taken out of the desktop, maximized and snapped apps fit beside it, the dock stays above apps, and any window dragged or opened over it slides out. Full-screen games are left alone."
                 : S.SwitchMode == "Overlay" ? "Temporarily show the dock over apps without moving them."
-                : "After Alt+Tab, move the selected window just enough to clear the dock. Snapped, maximized and oversized windows use Overlay. Fullscreen apps stay untouched.");
+                : "Any app that comes to the front, opens or is dropped over the dock or a floating panel slides just clear of it, right away, and stays there. Tall snapped windows are trimmed to the dock's edge. Maximized and full-screen apps stay untouched.");
             Toggle("Show dock on Alt+Tab", S.ShowOnAltTab, v => { S.ShowOnAltTab = v; Changed(); Rebuild(); });
-            Group(!S.ShowOnAltTab, "Turn on Show dock on Alt+Tab to adjust switching.", () =>
-            {
-                SliderRow("Restore delay", 0, 50, S.NudgeDelayMs / 100d, v => $"{v / 10:0.0} s",
-                    v => { S.NudgeDelayMs = (int)Math.Round(v) * 100; _dock.SaveSettings(); });
-                if (S.SwitchMode == "Smart Nudge")
-                {
-                    SliderRow("Slide duration", 0, 250, S.NudgeMotionMs, v => $"{v:0} ms",
-                        v => { S.NudgeMotionMs = (int)v; _dock.SaveSettings(); });
-                    Toggle("Clear floating panels too", S.NudgePanels, v => { S.NudgePanels = v; _dock.SaveSettings(); });
-                    TextRow("Never move these apps", S.NudgeExclusions, v => { S.NudgeExclusions = v; _dock.SaveSettings(); });
-                    Hint("Separate process names with commas, for example chrome.exe, Code.exe. Moving or resizing a nudged window cancels its return.");
-                }
-            });
+            Group(!S.ShowOnAltTab, "Turn on Show dock on Alt+Tab to adjust how long it stays up.", () =>
+                SliderRow("Stay on top after Alt+Tab", 0, 50, S.NudgeDelayMs / 100d, v => $"{v / 10:0.0} s",
+                    v => { S.NudgeDelayMs = (int)Math.Round(v) * 100; _dock.SaveSettings(); }));
             if (reserve || S.SwitchMode == "Smart Nudge")
-                Locked(SliderRow("Clearance", 0, 32, S.NudgeGap, v => $"{v:0} px",
-                    v => { S.NudgeGap = (int)v; Changed(); }), !reserve && !S.ShowOnAltTab, "Turn on Show dock on Alt+Tab to adjust clearance.");
+            {
+                SliderRow("Slide duration", 0, 250, S.NudgeMotionMs, v => $"{v:0} ms",
+                    v => { S.NudgeMotionMs = (int)v; _dock.SaveSettings(); });
+                SliderRow("Clearance", 0, 32, S.NudgeGap, v => $"{v:0} px", v => { S.NudgeGap = (int)v; Changed(); });
+                Toggle("Clear floating panels too", S.NudgePanels, v => { S.NudgePanels = v; _dock.SaveSettings(); });
+                TextRow("Never move these apps", S.NudgeExclusions, v => { S.NudgeExclusions = v; _dock.SaveSettings(); });
+                Hint("Separate process names with commas, for example chrome.exe, Code.exe.");
+            }
         }
 
         private void PageAppearance()

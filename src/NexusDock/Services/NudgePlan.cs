@@ -37,6 +37,27 @@ internal static class NudgePlan
         return best;
     }
 
+    /// <summary>
+    /// When no move clears the dock (a tall snapped window beside a side dock, say), keep the window where it is
+    /// and trim it back to the dock's edge, the way the classic taskbar's work area does.
+    /// edge: 0 left, 1 top, 2 right, 3 bottom (the screen edge the dock sits on).
+    /// </summary>
+    internal static Rectangle Fit(Rectangle original, Rectangle work, Rectangle dock, uint edge)
+    {
+        int left = work.Left, top = work.Top, right = work.Right, bottom = work.Bottom;
+        switch (edge)
+        {
+            case 0: left = Math.Max(left, dock.Right); break;
+            case 1: top = Math.Max(top, dock.Bottom); break;
+            case 2: right = Math.Min(right, dock.Left); break;
+            default: bottom = Math.Min(bottom, dock.Top); break;
+        }
+        int w = Math.Min(original.Width, right - left), h = Math.Min(original.Height, bottom - top);
+        if (w < 200 || h < 150) return original; // the room left is too small to be useful
+        int x = Math.Clamp(original.X, left, right - w), y = Math.Clamp(original.Y, top, bottom - h);
+        return new Rectangle(x, y, w, h);
+    }
+
     internal static bool Excluded(string names, string process) =>
         (names ?? "").Split(new[] { ',', ';' }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Any(n => n.Equals(process, StringComparison.OrdinalIgnoreCase) ||

@@ -185,6 +185,7 @@ namespace NexusDock.Views
 
             Native.RegisterHotKey(_hwnd, 1, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, (uint)'T');
             Native.RegisterHotKey(_hwnd, 2, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, (uint)'D');
+            ApplyClearance();   // needs the window handle, which ApplySettings in the constructor didn't have yet
         }
 
         private static readonly int WmTaskbarCreated = (int)RegisterWindowMessage("TaskbarCreated");
@@ -203,8 +204,18 @@ namespace NexusDock.Views
                 Dispatcher.BeginInvoke(new Action(RebuildApps));
                 foreach (var v in VM.RunningApps) v.Icon = null;
             }
-            if (msg == ReservationMessage && wParam.ToInt64() == 1 && _reserved && !_reserving)
-                Dispatcher.BeginInvoke(new Action(Reposition));
+            if (msg == ReservationMessage && _reserved && !_reserving)
+            {
+                long note = wParam.ToInt64();
+                if (note == 1) Dispatcher.BeginInvoke(new Action(Reposition));          // ABN_POSCHANGED
+                else if (note == 2) Dispatcher.BeginInvoke(new Action(RestoreDockLayer)); // ABN_FULLSCREENAPP: step behind
+            }
+            // The app-bar protocol: tell Explorer when the reserved dock is activated or moved (like the taskbar does).
+            if (_reserved && (msg == 0x0006 || msg == 0x0047)) // WM_ACTIVATE, WM_WINDOWPOSCHANGED
+            {
+                var data = ReservationData();
+                Native.SHAppBarMessage(msg == 0x0006 ? 6u : 9u, ref data); // ABM_ACTIVATE / ABM_WINDOWPOSCHANGED
+            }
             if (msg == Native.WM_HOTKEY)
             {
                 int id = wParam.ToInt32();
@@ -2217,7 +2228,8 @@ namespace NexusDock.Views
             _windowsTimer.Stop();
             CloseLiveDock();
             // Behind-windows mode: the full-screen app already covers the dock, so don't hide it (no pop-back-in later).
-            if (_switchHold && !_settling) { CancelSwitch(); RestoreDockLayer(); }
+            if (_switchHold && !_settling) CancelSwitch();
+            RestoreDockLayer(); // a reserved dock stops sitting above the game
             if (S.DockOnTop && !_altTabOn && !_switchHold)
             {
                 Hide();
@@ -2235,6 +2247,7 @@ namespace NexusDock.Views
         private void ApplyLayer()
         {
             ApplyAltTab();
+            ApplyClearance();
             if (S.DockOnTop && _game.Active && !_altTabOn && !_editMode)
             {
                 Hide();
