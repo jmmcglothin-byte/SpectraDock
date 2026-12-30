@@ -184,6 +184,7 @@ public partial class DockWindow
     {
         if (!KeepsWindowsClear || _hiddenByUser || _windowsStopped || _editMode || _game.Active) return;
         if (!Clearable(h, out _) || !VisibleBounds(h, out var visible, out var outer)) return;
+        if (InItsZone(h, visible)) return; // snapped into a SpectraDock zone: it already sits beside the dock
 
         var monitor = Native.MonitorFromWindow(h, Native.MONITOR_DEFAULTTONEAREST);
         var info = new Native.MONITORINFO { cbSize = Marshal.SizeOf<Native.MONITORINFO>() };

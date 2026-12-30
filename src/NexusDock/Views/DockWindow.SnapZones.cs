@@ -21,6 +21,36 @@ public partial class DockWindow
     private System.Drawing.Size _zoneStartSize;
     private Box _zoneArea, _zoneTarget;
     private bool _zoneWasMaximized;
+    /// <summary>Windows placed in a snap zone, with the zone they fill. Zones already sit beside the dock, so
+    /// Smart Nudge and Reserved Space leave these windows alone while they stay in their zone.</summary>
+    private readonly System.Collections.Generic.Dictionary<IntPtr, Box> _zoned = new();
+
+    /// <summary>True while a window still fills the zone it was snapped into (moving or resizing it ends that).</summary>
+    private bool InItsZone(IntPtr h, Box visible)
+    {
+        if (!_zoned.TryGetValue(h, out var zone)) return false;
+        bool same = Math.Abs(visible.Left - zone.Left) <= 3 && Math.Abs(visible.Top - zone.Top) <= 3 &&
+                    Math.Abs(visible.Right - zone.Right) <= 3 && Math.Abs(visible.Bottom - zone.Bottom) <= 3;
+        if (!same) _zoned.Remove(h);
+        return same;
+    }
+
+    private void RememberZone(IntPtr h, Box zone)
+    {
+        _zoned[h] = zone;
+        // Some apps round their size or keep a minimum; once it has settled, remember where it really is.
+        var settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        settle.Tick += (_, _) =>
+        {
+            settle.Stop();
+            if (_zoned.ContainsKey(h) && VisibleBounds(h, out var actual, out _) && actual.IntersectsWith(zone)) _zoned[h] = actual;
+        };
+        settle.Start();
+        if (_zoned.Count > 48)
+            foreach (var gone in System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(_zoned.Keys, k => !IsWindowAlive(k)))) _zoned.Remove(gone);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "IsWindow")] private static extern bool IsWindowAlive(IntPtr h);
     private int _zoneLayout = -1, _zoneIndex = -1;
 
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(Native.POINT pt, uint flags);
@@ -140,6 +170,7 @@ public partial class DockWindow
             var to = new Box(target.X - (visible.X - outer.X), target.Y - (visible.Y - outer.Y),
                 target.Width + (outer.Width - visible.Width), target.Height + (outer.Height - visible.Height));
             PlaceWindow(h, to);
+            RememberZone(h, target);
             Log.Info($"Snap zone: window placed at {target}");
             StartSpectraFill(layout, filledZone, area, h);
         }), DispatcherPriority.Background);
@@ -177,8 +208,11 @@ public partial class DockWindow
             last = h;
             if (Native.IsIconic(h) || IsZoomed(h)) Native.ShowWindow(h, 9); // SW_RESTORE
             if (VisibleBounds(h, out var visible, out var outer))
+            {
                 PlaceWindow(h, new Box(zone.X - (visible.X - outer.X), zone.Y - (visible.Y - outer.Y),
                     zone.Width + (outer.Width - visible.Width), zone.Height + (outer.Height - visible.Height)));
+                RememberZone(h, zone);
+            }
             Next();
         };
         picker.Closed += (_, _) =>
