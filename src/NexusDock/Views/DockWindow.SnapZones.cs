@@ -194,7 +194,7 @@ public partial class DockWindow
         Native.EnumWindows((h, _) =>
         {
             if (list.Count >= 9) return false;
-            if (!used.Contains(h) && !Native.IsIconic(h) && Native.GetWindowTextLength(h) > 0 && Clearable(h, out _, allowMaximized: true))
+            if (!used.Contains(h) && !Native.IsIconic(h) && Native.GetWindowTextLength(h) > 0 && Clearable(h, out uint _, allowMaximized: true))
                 list.Add(h);
             return true;
         }, IntPtr.Zero);
