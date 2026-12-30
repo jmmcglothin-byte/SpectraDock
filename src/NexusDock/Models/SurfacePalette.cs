@@ -50,7 +50,7 @@ namespace NexusDock.Models
                 Base = C(0xFFF3F6FB), DockAlpha = 0x8C, PopupAlpha = 0xD8,
                 PopupTop = C(0xFFF8FAFD), PopupBottom = C(0xFFE9EEF6),
                 Head = C(0xFF121A2B), Text = C(0xFF28334A), Mute = C(0xFF48546B),
-                CardTop = C(0xC8FFFFFF), CardBottom = C(0x8CF4F7FB), CardEdge = C(0x2E1B2436), // a fine dark line, or white cards vanish on white glass
+                CardTop = C(0x0F1B2436), CardBottom = C(0x1C1B2436), CardEdge = C(0x2E1B2436), // a faint gray wash and fine line: white cards vanished on white glass
                 Hover = C(0xF2FFFFFF), Selected = C(0x332763DE), Line = C(0x1F1B2436), Rim = C(0xD9FFFFFF),
                 GaugeCore = C(0xFFF4F7FB), GaugeTrack = C(0x331B2436), GaugeText = C(0xFF121A2B)
             },
