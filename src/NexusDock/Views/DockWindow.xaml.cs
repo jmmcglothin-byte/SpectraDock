@@ -2248,6 +2248,7 @@ namespace NexusDock.Views
         {
             ApplyAltTab();
             ApplyClearance();
+            ApplySnapBar();
             if (S.DockOnTop && _game.Active && !_altTabOn && !_editMode)
             {
                 Hide();

@@ -26,6 +26,13 @@ namespace NexusDock
                 Environment.Exit(QuitSignal.Run());
                 return;
             }
+            if (e.Args.Contains("--restore-windows-settings", StringComparer.OrdinalIgnoreCase))
+            {
+                // Uninstall: put back Windows' own drag-to-top snap layouts if the dock turned them off.
+                try { Services.WindowsSnapBar.Restore(Services.SettingsStore.Load(out _, out _).SnapBarOriginal); } catch { }
+                Environment.Exit(0);
+                return;
+            }
             if (e.Args.Contains("--install-pawnio", StringComparer.OrdinalIgnoreCase))
             {
                 Environment.Exit(PawnIoSetup.InstallElevated());

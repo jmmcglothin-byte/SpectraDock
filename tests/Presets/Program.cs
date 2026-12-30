@@ -43,6 +43,15 @@ void Check(bool ok) { if (!ok) throw new Exception("Preset assertion failed"); }
     Check(NudgePlan.Resolve(snapped,new Box(0,0,1920,1040),new[] {new Box(0,0,104,1040)}) == new Box(104,0,856,1040));
     // Nothing fits: leave it alone.
     Check(NudgePlan.Resolve(new Box(0,0,300,1040),new Box(0,0,300,1040),new[] {new Box(0,0,200,1040)}) == new Box(0,0,300,1040));
+    // Snap zones: the free area starts just past a left dock, and neighbouring zones meet exactly.
+    var free = SnapLayouts.FreeArea(new Box(0,0,1920,1040), new Box(8,100,88,800), 0, 4);
+    Check(free == new Box(100,0,1820,1040));
+    Check(SnapLayouts.Zone(free,0,0) == new Box(100,0,910,1040) && SnapLayouts.Zone(free,0,1) == new Box(1010,0,910,1040));
+    for (int l = 0; l < SnapLayouts.All.Length; l++)
+        for (int z = 0; z < SnapLayouts.All[l].Length; z++) Check(free.Contains(SnapLayouts.Zone(free,l,z)));
+    // Reserved Space (no dock to cut) uses the work area as is; a portrait screen turns columns into rows.
+    Check(SnapLayouts.FreeArea(new Box(0,0,1920,1040), Box.Empty, 0, 4) == new Box(0,0,1920,1040));
+    Check(SnapLayouts.Zone(new Box(0,0,1080,1920),0,1) == new Box(0,960,1080,960));
     Check(Settings.CreateDefault().SwitchMode == "Smart Nudge");
 }
 Check(Settings.CreateDefault().DockStyle == "Spatial Dark");

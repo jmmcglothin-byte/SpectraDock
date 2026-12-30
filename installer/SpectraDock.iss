@@ -75,6 +75,8 @@ Filename: "{app}\{#AppExe}"; Description: "Start SpectraDock now"; Flags: nowait
 [UninstallRun]
 ; Close the dock properly (taskbar back, sensor helper stopped) before its files are removed.
 Filename: "{app}\{#AppExe}"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "QuitDock"
+; Put back Windows' drag-to-top snap layouts if SpectraDock's snap zones had turned them off.
+Filename: "{app}\{#AppExe}"; Parameters: "--restore-windows-settings"; Flags: runhidden waituntilterminated; RunOnceId: "RestoreSnap"
 
 [InstallDelete]
 ; From before the rename: the old program folder and shortcuts (settings move over by themselves).

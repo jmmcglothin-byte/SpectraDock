@@ -199,6 +199,10 @@ namespace NexusDock.Models
         public int NudgeGap { get; set; } = 4;
         /// <summary>Set once the old 8 px default clearance has been moved to the tighter 4 px.</summary>
         public bool NudgeGapTightened { get; set; }
+        /// <summary>SpectraDock's own drag-to-top snap layouts (Windows' drag-to-top bar is turned off meanwhile).</summary>
+        public bool SnapZones { get; set; } = true;
+        /// <summary>Windows' EnableSnapBar value from before SpectraDock turned it off (-2: not changed, -1: wasn't set).</summary>
+        public int SnapBarOriginal { get; set; } = -2;
         public bool NudgePanels { get; set; } = true;
         public string NudgeExclusions { get; set; } = "";
         public bool EdgeGlow { get; set; } = true;        // kept so old settings files still load

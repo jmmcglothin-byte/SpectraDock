@@ -41,7 +41,7 @@ public partial class DockWindow
     /// <summary>Hooks the window events while Smart Nudge or Reserved Space is chosen, and unhooks otherwise.</summary>
     private void ApplyClearance()
     {
-        if (KeepsWindowsClear && _clearHooks.Count == 0 && _hwnd != IntPtr.Zero)
+        if ((KeepsWindowsClear || S.SnapZones) && _clearHooks.Count == 0 && _hwnd != IntPtr.Zero)
         {
             _clearProc = OnWindowEvent;
             foreach (var (min, max) in new[] { (EvForeground, EvForeground), (EvMoveSizeStart, EvMoveSizeEnd),
@@ -57,11 +57,12 @@ public partial class DockWindow
             Log.Info("Window clearance on (" + S.SwitchMode + ")");
             ClearSoon(GetForegroundWindow(), 40);
         }
-        else if (!KeepsWindowsClear) StopClearance();
+        else if (!KeepsWindowsClear && !S.SnapZones) StopClearance();
     }
 
     private void StopClearance()
     {
+        EndZoneDrag(IntPtr.Zero);
         foreach (var hook in _clearHooks) UnhookWinEvent(hook);
         _clearHooks.Clear();
         _clearTimer.Stop();
@@ -77,20 +78,22 @@ public partial class DockWindow
             case EvMoveSizeStart:
                 _windowDragged = hwnd;
                 if (_sliding == hwnd) _slideTimer.Stop();
+                StartZoneDrag(hwnd);
                 break;
             case EvMoveSizeEnd:
                 _windowDragged = IntPtr.Zero;
-                ClearSoon(hwnd, 250); // let a snap (Snap Layouts, edge snap) finish its animation first
+                if (EndZoneDrag(hwnd)) break; // dropped on a snap zone: it's placed beside the dock already
+                if (KeepsWindowsClear) ClearSoon(hwnd, 250); // let a snap (edge snap) finish its animation first
                 break;
             case EvForeground:
             case EvMinimizeEnd:
-                ClearSoon(hwnd, 30);
+                if (KeepsWindowsClear) ClearSoon(hwnd, 30);
                 break;
             case EvLocationChange:
                 // Apps that move or resize themselves (or Win+arrow keys). Only the window in front, never mid-drag,
                 // and not our own slide.
                 if (hwnd == _windowDragged || (hwnd == _sliding && _slideTimer.IsEnabled)) return;
-                if (hwnd != GetForegroundWindow()) return;
+                if (!KeepsWindowsClear || hwnd != GetForegroundWindow()) return;
                 ClearSoon(hwnd, 120);
                 break;
         }
@@ -150,12 +153,12 @@ public partial class DockWindow
         catch (EntryPointNotFoundException) { _noArrangedApi = true; return false; }
     }
 
-    private bool Clearable(IntPtr h, out uint pid)
+    private bool Clearable(IntPtr h, out uint pid, bool allowMaximized = false)
     {
         pid = 0;
         if (h == IntPtr.Zero || h == _hwnd || FloatingPanels.Any(p => p.Handle == h)) return false;
         Native.GetWindowThreadProcessId(h, out pid);
-        if (pid == 0 || pid == Environment.ProcessId || !FullscreenWindow.IsPresent(h, pid) || IsZoomed(h)) return false;
+        if (pid == 0 || pid == Environment.ProcessId || !FullscreenWindow.IsPresent(h, pid) || (!allowMaximized && IsZoomed(h))) return false;
         int style = Native.GetWindowLong(h, -16), ex = Native.GetWindowLong(h, -20);
         const int child = 0x40000000, caption = 0x00C00000, thickFrame = 0x00040000;
         if ((style & child) != 0 || (style & (caption | thickFrame)) == 0) return false;      // real app windows only
