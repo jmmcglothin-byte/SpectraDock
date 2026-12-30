@@ -80,7 +80,7 @@ public partial class DockWindow
                 break;
             case EvMoveSizeEnd:
                 _windowDragged = IntPtr.Zero;
-                ClearSoon(hwnd, 20);
+                ClearSoon(hwnd, 250); // let a snap (Snap Layouts, edge snap) finish its animation first
                 break;
             case EvForeground:
             case EvMinimizeEnd:
@@ -105,11 +105,23 @@ public partial class DockWindow
         _clearTimer.Start();
     }
 
+    private IntPtr _settleWindow;
+    private Box _settleBounds;
+    private int _settleChecks;
+
     private void ClearTick(object sender, EventArgs e)
     {
         _clearTimer.Stop();
         var h = _clearPending;
         _clearPending = IntPtr.Zero;
+        // Only act on a window that has stopped moving: snapping and app animations move a window over several
+        // frames, and moving it mid-way would knock it out of its snap slot.
+        if (VisibleBounds(h, out var now, out _))
+        {
+            if (h != _settleWindow) { _settleWindow = h; _settleChecks = 0; _settleBounds = Box.Empty; }
+            if (now != _settleBounds && _settleChecks++ < 12) { _settleBounds = now; ClearSoon(h, 120); return; }
+        }
+        _settleWindow = IntPtr.Zero;
         if (h == _windowDragged || ButtonDown()) { if (h != _windowDragged) ClearSoon(h, 150); return; }
         ClearWindow(h);
     }
@@ -125,6 +137,17 @@ public partial class DockWindow
             ? BoundsOf(f) : outer;
         if (visible.Width <= 0 || visible.Height <= 0) visible = outer;
         return true;
+    }
+
+    [DllImport("user32.dll")] private static extern bool IsWindowArranged(IntPtr hwnd);
+    private static bool _noArrangedApi;
+
+    /// <summary>True for a window snapped by Snap Layouts / Snap Assist or dragged to an edge (Windows 10 1903+).</summary>
+    private static bool Arranged(IntPtr h)
+    {
+        if (_noArrangedApi) return false;
+        try { return IsWindowArranged(h); }
+        catch (EntryPointNotFoundException) { _noArrangedApi = true; return false; }
     }
 
     private bool Clearable(IntPtr h, out uint pid)
@@ -185,7 +208,12 @@ public partial class DockWindow
         // Room to move: the monitor's work area (plus the reserved band, which the window may be partly inside).
         var room = work;
         if (reserve && !_lastBand.IsEmpty) room = Box.Union(work, Box.Intersect(_lastBand, BoundsOf(info.rcMonitor)));
-        var target = NudgePlan.Resolve(visible, room, obstacles);
+        // A window Windows has snapped or arranged into a layout: in Reserved Space the snap slots already sit
+        // beside the dock, so leave it exactly where Windows put it. In Smart Nudge only trim the overlapping edge,
+        // never slide it out of its slot.
+        bool arranged = Arranged(h);
+        if (arranged && reserve) return;
+        var target = arranged ? NudgePlan.Trim(visible, obstacles, out _) : NudgePlan.Resolve(visible, room, obstacles);
         if (target == visible || obstacles.Any(target.IntersectsWith)) return;
 
         // Give up on a window that keeps putting itself back (it would be a tug of war).
