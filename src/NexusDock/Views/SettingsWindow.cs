@@ -994,10 +994,15 @@ namespace NexusDock.Views
             Locked(Toggle("Hardware overlay", S.GameOverlay, v => { S.GameOverlay = v; Changed(); Rebuild(); },
                 "Show CPU and GPU temperatures and RAM usage over borderless games. Exclusive full screen can cover it."),
                 !S.GameModeEnabled, "Turn on Full-screen detection to use the overlay.");
-            Locked(Pills("Overlay corner", new[] { "TopLeft", "TopRight", "BottomLeft", "BottomRight" }, S.OverlayCorner,
-                v => { S.OverlayCorner = v; Changed(); }, v => v.Replace("Top", "Top ").Replace("Bottom", "Bottom ").ToLower().Trim()),
+            Locked(Pills("Overlay position", new[] { "TopLeft", "TopRight", "BottomLeft", "BottomRight", "Custom" }, S.OverlayCorner,
+                v => { S.OverlayCorner = v; Changed(); if (v == "Custom") _dock.ToggleOverlayMove(); },
+                v => v == "Custom" ? "custom" : v.Replace("Top", "Top ").Replace("Bottom", "Bottom ").ToLower().Trim()),
                 !S.GameModeEnabled || !S.GameOverlay, !S.GameModeEnabled ? "Full-screen detection is off." : "Turn on Hardware overlay to choose its corner.");
-            if (S.GameOverlay) Actions(("Preview overlay", () => _dock.PreviewGameOverlay()));
+            if (S.GameOverlay)
+            {
+                Hint("To place it anywhere, press Ctrl+Alt+O (in a game or here), drag it, then press Ctrl+Alt+O again. Works over borderless and windowed games.");
+                Actions(("Preview overlay", () => _dock.PreviewGameOverlay()), ("Move overlay", () => _dock.ToggleOverlayMove()));
+            }
             Actions(("Window behavior", () => ShowPage("Layout")), ("Gaming scene", () => ShowPage("SignalRGB")));
         }
 

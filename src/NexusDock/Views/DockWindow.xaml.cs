@@ -185,6 +185,7 @@ namespace NexusDock.Views
 
             Native.RegisterHotKey(_hwnd, 1, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, (uint)'T');
             Native.RegisterHotKey(_hwnd, 2, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, (uint)'D');
+            Native.RegisterHotKey(_hwnd, 3, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, (uint)'O'); // move the game overlay
             ApplyClearance();   // needs the window handle, which ApplySettings in the constructor didn't have yet
         }
 
@@ -229,6 +230,7 @@ namespace NexusDock.Views
                 int id = wParam.ToInt32();
                 if (id == 1) _taskbar.Peek();
                 else if (id == 2) ToggleDock();
+                else if (id == 3) ToggleOverlayMove();
                 handled = true;
             }
             return IntPtr.Zero;
@@ -2257,7 +2259,36 @@ namespace NexusDock.Views
         {
             try { _overlay?.Close(); } catch { }
             _overlay = new MiniOverlay(Palette, Modern, VM);
-            _overlay.ShowAt(S.OverlayCorner);
+            _overlay.Moved += (x, y) =>
+            {
+                S.OverlayX = x; S.OverlayY = y; S.OverlayCorner = "Custom";
+                SaveSettings();
+                Log.Info($"Game overlay moved to {x},{y}");
+            };
+            if (S.OverlayCorner == "Custom" && S.OverlayX != int.MinValue) _overlay.ShowAtPixels(S.OverlayX, S.OverlayY);
+            else _overlay.ShowAt(S.OverlayCorner == "Custom" ? "TopRight" : S.OverlayCorner);
+        }
+
+        /// <summary>Ctrl+Alt+O: drag the in-game overlay anywhere; press again (or Esc in Settings) to finish.
+        /// Outside a game it shows the overlay so it can be placed ahead of time.</summary>
+        private System.Windows.Threading.DispatcherTimer _overlayMoveTimeout;
+        public void ToggleOverlayMove()
+        {
+            if (!S.GameOverlay) { Notify("Turn on the Hardware overlay in Settings → Gaming first."); return; }
+            if (_overlay?.MoveMode == true)
+            {
+                _overlay.SetMoveMode(false);
+                _overlayMoveTimeout?.Stop();
+                if (!_game.Active) _overlay.Hide();
+                return;
+            }
+            if (_overlay == null || !_overlay.IsVisible) ShowGameOverlay();
+            _overlay.SetMoveMode(true);
+            // Never leave it grabbing the mouse by accident: move mode ends by itself after 30 s.
+            _overlayMoveTimeout?.Stop();
+            _overlayMoveTimeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            _overlayMoveTimeout.Tick += (_, _) => { _overlayMoveTimeout.Stop(); if (_overlay?.MoveMode == true) ToggleOverlayMove(); };
+            _overlayMoveTimeout.Start();
         }
 
         /// <summary>Settings → Gaming: shows the in-game overlay for a few seconds.</summary>
@@ -2266,7 +2297,7 @@ namespace NexusDock.Views
             ShowGameOverlay();
             var shown = _overlay;
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
-            t.Tick += (_, _) => { t.Stop(); if (_overlay == shown && !_game.Active) _overlay?.Hide(); };
+            t.Tick += (_, _) => { t.Stop(); if (_overlay == shown && !_game.Active && !_overlay.MoveMode) _overlay?.Hide(); };
             t.Start();
         }
 
@@ -2292,6 +2323,7 @@ namespace NexusDock.Views
         private void OnGameExited()
         {
             ResumeUpdateCenter();
+            _overlay?.SetMoveMode(false);
             _overlay?.Hide();
             if (!_hiddenByUser)
             {
@@ -2622,7 +2654,7 @@ namespace NexusDock.Views
             try { _overlay?.Close(); } catch { }
             try { foreach (var f in _floats.Values.ToList()) f.Close(); } catch { }
             try { _editBanner?.Close(); } catch { }
-            try { if (_hwnd != IntPtr.Zero) { Native.UnregisterHotKey(_hwnd, 1); Native.UnregisterHotKey(_hwnd, 2); } } catch { }
+            try { if (_hwnd != IntPtr.Zero) { Native.UnregisterHotKey(_hwnd, 1); Native.UnregisterHotKey(_hwnd, 2); Native.UnregisterHotKey(_hwnd, 3); } } catch { }
         }
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)

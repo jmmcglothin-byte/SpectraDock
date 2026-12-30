@@ -278,6 +278,9 @@ namespace NexusDock.Models
         public bool GameModeEnabled { get; set; } = true;
         public bool GameOverlay { get; set; } = true;
         public string OverlayCorner { get; set; } = "TopRight";
+        /// <summary>"Custom" corner: where the overlay was dragged to (top-left, screen pixels).</summary>
+        public int OverlayX { get; set; } = int.MinValue;
+        public int OverlayY { get; set; } = int.MinValue;
 
         // SignalRGB
         public bool SignalRgbEnabled { get; set; } = false;

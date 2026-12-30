@@ -182,7 +182,31 @@ namespace NexusDock.Views
             var root = new Grid { Margin = new Thickness(12) };
             root.Children.Add(shadow);
             root.Children.Add(face);
-            Content = root;
+            // Move mode: a dashed outline in the accent color and a hint under the pill.
+            _moveFrame = new System.Windows.Shapes.Rectangle
+            {
+                RadiusX = 22, RadiusY = 22, StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 3, 2 },
+                Stroke = new SolidColorBrush(modern ? p.Rim : Color.FromRgb(46, 230, 201)), Margin = new Thickness(-4),
+                IsHitTestVisible = false, Visibility = Visibility.Collapsed
+            };
+            root.Children.Add(_moveFrame);
+            _moveHint = new TextBlock
+            {
+                Text = "Drag to move  ·  Ctrl+Alt+O when done", FontSize = 11, Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { ShadowDepth = 0, BlurRadius = 4, Opacity = 1 }
+            };
+            var stack = new StackPanel();
+            stack.Children.Add(root);
+            stack.Children.Add(_moveHint);
+            Content = stack;
+            MouseLeftButtonDown += (_, e) =>
+            {
+                if (!MoveMode) return;
+                try { DragMove(); } catch { }
+                if (Handle != IntPtr.Zero && Native.GetWindowRect(Handle, out var r)) Moved?.Invoke(r.Left, r.Top);
+                e.Handled = true;
+            };
             SourceInitialized += (s, e) =>
             {
                 Handle = new WindowInteropHelper(this).Handle;
@@ -201,6 +225,37 @@ namespace NexusDock.Views
         {
             if (Handle != IntPtr.Zero && IsVisible)
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 /*NOSIZE|NOMOVE|NOACTIVATE*/);
+        }
+
+        private readonly System.Windows.Shapes.Rectangle _moveFrame;
+        private readonly TextBlock _moveHint;
+        /// <summary>Raised after a drag with the overlay's new top-left corner in screen pixels.</summary>
+        public event Action<int, int> Moved;
+        public bool MoveMode { get; private set; }
+
+        /// <summary>Move mode: the overlay takes the mouse (normally clicks go straight through to the game).</summary>
+        public void SetMoveMode(bool on)
+        {
+            MoveMode = on;
+            _moveFrame.Visibility = _moveHint.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            Cursor = on ? System.Windows.Input.Cursors.SizeAll : null;
+            if (Handle == IntPtr.Zero) return;
+            int ex = Native.GetWindowLong(Handle, Native.GWL_EXSTYLE);
+            ex = on ? ex & ~Native.WS_EX_TRANSPARENT : ex | Native.WS_EX_TRANSPARENT;
+            Native.SetWindowLong(Handle, Native.GWL_EXSTYLE, ex);
+        }
+
+        /// <summary>Shows it at a saved spot (screen pixels, kept on whichever monitor holds that point).</summary>
+        public void ShowAtPixels(int x, int y)
+        {
+            Show();
+            UpdateLayout();
+            var mon = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(x, y)).Bounds;
+            Native.GetWindowRect(Handle, out var r);
+            int w = r.Right - r.Left, h = r.Bottom - r.Top;
+            x = Math.Clamp(x, mon.Left, Math.Max(mon.Left, mon.Right - w));
+            y = Math.Clamp(y, mon.Top, Math.Max(mon.Top, mon.Bottom - h));
+            SetWindowPos(Handle, new IntPtr(-1), x, y, 0, 0, 0x0001 | 0x0010 /*NOSIZE|NOACTIVATE*/);
         }
 
         public void ShowAt(string corner)
