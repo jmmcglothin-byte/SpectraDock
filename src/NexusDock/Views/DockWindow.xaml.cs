@@ -480,8 +480,8 @@ namespace NexusDock.Views
                 var wc = WallpaperColors.Extract();
                 if (wc.HasValue) { _primary = wc.Value.primary; _accent = wc.Value.accent; }
             }
-            bool paletteChanged = (VM.PrimaryBrush as SolidColorBrush)?.Color != _primary ||
-                                  (VM.AccentBrush as SolidColorBrush)?.Color != _accent;
+            bool paletteChanged = (VM.PrimaryBrush as SolidColorBrush)?.Color != Readable(_primary) ||
+                                  (VM.AccentBrush as SolidColorBrush)?.Color != Readable(_accent);
             VM.PrimaryBrush = Frozen(Readable(_primary));
             VM.AccentBrush = Frozen(Readable(_accent));
             if (paletteChanged) RebuildTabs();

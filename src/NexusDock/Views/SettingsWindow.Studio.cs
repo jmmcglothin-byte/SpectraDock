@@ -31,11 +31,32 @@ public partial class SettingsWindow
         content.Children.Add(new TextBlock { Text = "LIVE PREVIEW", FontSize = 11, Foreground = Mint,
             FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,0,8) });
         var panels = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
-        void Mirror(Visual source) => panels.Children.Add(new Rectangle
+        // A still picture of each dock window, taken when the preview is rebuilt (after every change). A live
+        // VisualBrush redrew the whole dock, soft shadows included, on every SignalRGB frame, which could swamp
+        // the dock's UI thread until it stopped responding.
+        void Mirror(Visual source)
         {
-            Height = S.Vertical ? 108 : 70, Margin = new Thickness(2),
-            Fill = new VisualBrush(source) { Stretch = Stretch.Uniform, AutoLayoutContent = false }
-        });
+            ImageSource shot = null;
+            try
+            {
+                if (source is FrameworkElement fe && fe.ActualWidth > 0 && fe.ActualHeight > 0)
+                {
+                    var dpi = VisualTreeHelper.GetDpi(source);
+                    var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                        (int)Math.Ceiling(fe.ActualWidth * dpi.DpiScaleX), (int)Math.Ceiling(fe.ActualHeight * dpi.DpiScaleY),
+                        dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+                    bmp.Render(source);
+                    bmp.Freeze();
+                    shot = bmp;
+                }
+            }
+            catch { }
+            panels.Children.Add(new Rectangle
+            {
+                Height = S.Vertical ? 108 : 70, Margin = new Thickness(2),
+                Fill = shot != null ? new ImageBrush(shot) { Stretch = Stretch.Uniform } : Brushes.Transparent
+            });
+        }
         if (S.Panels.Any(p => p.IsMain && p.Modules.Count > 0)) Mirror(_dock.Root);
         foreach (var f in _dock.FloatingPanels) if (f.Content is Visual visual) Mirror(visual);
         content.Children.Add(panels);

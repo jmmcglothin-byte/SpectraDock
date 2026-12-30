@@ -181,7 +181,7 @@ namespace NexusDock.Views
             var layers = new Grid { Margin = new Thickness(18) }; // room for the shadows inside the pop-up window
             Border Plate(System.Windows.Media.Effects.Effect effect) => new Border
             {
-                CornerRadius = radius, IsHitTestVisible = false, Effect = effect,
+                CornerRadius = radius, IsHitTestVisible = false, Effect = effect, CacheMode = new BitmapCache(),
                 Background = Frozen(Color.FromArgb(p.Soft ? (byte)255 : (byte)1, p.Base.R, p.Base.G, p.Base.B))
             };
             if (p.Soft)
@@ -404,8 +404,8 @@ namespace NexusDock.Views
                     Grid.SetRow(depth, cell.Row);
                     Grid.SetColumnSpan(depth, cell.ColumnSpan);
                     Grid.SetRowSpan(depth, cell.RowSpan);
-                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = VM.TileShadowLight });
-                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = VM.TileShadowDark });
+                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = VM.TileShadowLight, CacheMode = new BitmapCache() });
+                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = VM.TileShadowDark, CacheMode = new BitmapCache() });
                     tiles.Children.Add(depth);
                     button.PreviewMouseLeftButtonDown += (_, _) => depth.Opacity = .25;
                     button.LostMouseCapture += (_, _) => depth.Opacity = 1;

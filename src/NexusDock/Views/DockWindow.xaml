@@ -151,11 +151,11 @@
                                            Visibility="{Binding DataContext.LabelVisibility, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <!-- Neumorphic: the tile's two soft shadows, on their own layers so animated icons never re-render them. -->
                                 <Border Margin="6,4,6,8" VerticalAlignment="Top" IsHitTestVisible="False"
-                                        Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" Effect="{Binding DataContext.TileShadowLight, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" Effect="{Binding DataContext.TileShadowLight, RelativeSource={RelativeSource AncestorType=Window}}" CacheMode="BitmapCache"
                                         Visibility="{Binding DataContext.TileShadowVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
                                         Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}" CornerRadius="{Binding DataContext.IconCorner, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <Border Margin="6,4,6,8" VerticalAlignment="Top" IsHitTestVisible="False"
-                                        Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" Effect="{Binding DataContext.TileShadowDark, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" Effect="{Binding DataContext.TileShadowDark, RelativeSource={RelativeSource AncestorType=Window}}" CacheMode="BitmapCache"
                                         Visibility="{Binding DataContext.TileShadowVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
                                         Height="{Binding DataContext.IconSize, RelativeSource={RelativeSource AncestorType=Window}}" CornerRadius="{Binding DataContext.IconCorner, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 <Border x:Name="Tile" Margin="6,4,6,8" Background="{Binding DataContext.TileFill, RelativeSource={RelativeSource AncestorType=Window}}" BorderBrush="{Binding DataContext.TileEdge, RelativeSource={RelativeSource AncestorType=Window}}" BorderThickness="1" VerticalAlignment="Top"
