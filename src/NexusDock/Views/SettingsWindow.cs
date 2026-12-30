@@ -440,6 +440,8 @@ namespace NexusDock.Views
             Locked(Toggle("SpectraDock releases", S.AutoUpdateCheck, on => { S.AutoUpdateCheck = on; UpdateOption(); },
                 "Checks official releases even when the module is hidden. Review the notes before installing."),
                 UpdateService.CurrentBuild == 0, "Automatic checks require a published build.");
+            Toggle("Install test builds", S.TestBuilds, on => { S.TestBuilds = on; UpdateOption(); },
+                "Also offers SpectraDock test builds (pre-releases) as updates, so fixes can be tried before they're released. They may be unfinished. Turn off to get official releases only.");
             Pills("Check every", new[] { "6", "12", "24" }, UpdateSummary.Hours(S.UpdateIntervalHours).ToString(),
                 v => { S.UpdateIntervalHours = int.Parse(v); UpdateOption(); }, v => v + " h");
             Toggle("Wait for an unmetered connection", S.DeferMeteredUpdates, on => { S.DeferMeteredUpdates = on; UpdateOption(); },

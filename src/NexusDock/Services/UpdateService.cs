@@ -55,7 +55,7 @@ namespace NexusDock.Services
         public static int CurrentBuild { get { _ = Log.BuildLabel; return Log.BuildNumber; } }
 
         /// <summary>The newest release if it's newer than this copy, otherwise null. Throws if GitHub can't be reached.</summary>
-        public static async Task<UpdateInfo> CheckAsync()
+        public static async Task<UpdateInfo> CheckAsync(bool includeTests = false)
         {
             // Read the recent releases and take the highest build number, rather than trusting GitHub's "latest" label.
             var resp = await Http.GetAsync($"https://api.github.com/repos/{Repo}/releases?per_page=15");
@@ -73,9 +73,19 @@ namespace NexusDock.Services
             int build = 0;
             foreach (var rel in doc.RootElement.EnumerateArray())
             {
-                if (rel.GetProperty("draft").GetBoolean() || rel.GetProperty("prerelease").GetBoolean()) continue;
+                if (rel.GetProperty("draft").GetBoolean()) continue;
+                bool pre = rel.GetProperty("prerelease").GetBoolean();
                 string tag = rel.GetProperty("tag_name").GetString() ?? "";
-                if (tag.StartsWith("build-") && int.TryParse(tag.Substring(6), out int num) && num > build) { build = num; r = rel; }
+                // Official releases are "build-N"; test builds are pre-releases "test-N". N is the same build counter
+                // for both, so the highest number is the newest either way.
+                string prefix = pre ? "test-" : "build-";
+                if (pre && !includeTests) continue;
+                if (tag.StartsWith(prefix) && int.TryParse(tag.Substring(prefix.Length), out int num) && num > build)
+                {
+                    // Test builds made before they carried the exe can't be installed by the updater.
+                    if (pre && !rel.GetProperty("assets").EnumerateArray().Any(a => a.GetProperty("name").GetString() == "SpectraDock.exe")) continue;
+                    build = num; r = rel;
+                }
             }
             if (build <= CurrentBuild || CurrentBuild == 0) return null;
 

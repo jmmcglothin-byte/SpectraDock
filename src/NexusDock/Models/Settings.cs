@@ -364,6 +364,8 @@ namespace NexusDock.Models
         // Startup
         public bool StartWithWindows { get; set; } = false;
         public bool AutoUpdateCheck { get; set; } = true;
+        /// <summary>Also offer test builds (pre-releases) as updates. For trying fixes before they're released.</summary>
+        public bool TestBuilds { get; set; }
         public int SkippedBuild { get; set; } = 0;
 
         public static Settings CreateDefault()

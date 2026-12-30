@@ -170,8 +170,8 @@ jobs:
           name: SpectraDock
           path: dist/*
 
-      # Test builds: a pre-release under a "test-" tag. The dock's updater only looks at "build-" releases that
-      # aren't pre-releases, so nobody is offered these; they exist so a test zip can be handed over directly.
+      # Test builds: a pre-release under a "test-" tag. The dock offers these only when "Install test builds" is on;
+      # official releases are offered to everyone.
       - name: Publish a test pre-release
         if: steps.dupe.outputs.skip != 'true' && github.ref_name != 'main'
         uses: softprops/action-gh-release@v2
@@ -184,7 +184,8 @@ jobs:
           files: |
             dist/SpectraDockSetup.exe
             dist/SpectraDock.zip
-          body: "Test build, not offered as an update."
+            dist/SpectraDock.exe
+          body: "Test build. Offered as an update only to docks with Install test builds turned on."
 
       - name: Publish a release with the exe
         if: steps.dupe.outputs.skip != 'true' && github.ref_name == 'main'

@@ -37,7 +37,7 @@ namespace NexusDock.Views
             _refreshWindowsPopup?.Invoke();
             try
             {
-                var info = await UpdateService.CheckAsync();
+                var info = await UpdateService.CheckAsync(S.TestBuilds);
                 if (_windowsStopped || (!manual && !S.AutoUpdateCheck)) return;
                 _dockChecked = DateTimeOffset.Now;
                 _dockCheckFailed = false;
@@ -45,7 +45,7 @@ namespace NexusDock.Views
                 if (manual)
                 {
                     if (info != null) ShowUpdateWindow(info);
-                    else Notify($"No newer official release than {Log.BuildLabel}.");
+                    else Notify(S.TestBuilds ? $"No newer build than {Log.BuildLabel}." : $"No newer official release than {Log.BuildLabel}.");
                 }
             }
             catch (Exception ex)
