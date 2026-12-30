@@ -115,12 +115,15 @@ namespace NexusDock.Views
     }
 
     /// <summary>Small click-through temperature readout shown while a full-screen game is running.</summary>
+    /// <summary>
+    /// The in-game hardware overlay: three small ring gauges (CPU, GPU, RAM) on a pill in the dock's surface style.
+    /// It never takes focus or clicks, and its values are bound to the dock's own gauges, so they update with them.
+    /// </summary>
     public class MiniOverlay : Window
     {
-        private readonly TextBlock _text;
         public IntPtr Handle { get; private set; }
 
-        public MiniOverlay()
+        public MiniOverlay(NexusDock.Models.SurfacePalette p, bool modern, object gauges)
         {
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -130,16 +133,56 @@ namespace NexusDock.Views
             ShowActivated = false;
             SizeToContent = SizeToContent.WidthAndHeight;
             ResizeMode = ResizeMode.NoResize;
-            _text = new TextBlock { Text = "CPU --   GPU --   RAM --", Foreground = Ui.Text, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12 };
-            Content = new Border
+            DataContext = gauges;
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+
+            // Games are busy and bright, so the pill keeps a solid body (no blur is possible over a game).
+            var top = modern ? p.PopupTop : Color.FromRgb(14, 30, 36);
+            var bottom = modern ? p.PopupBottom : Color.FromRgb(8, 22, 26);
+            byte alpha = modern && p.Soft ? (byte)0xFF : (byte)0xE6;
+            var mute = new SolidColorBrush(modern ? p.Mute : Color.FromArgb(0xB0, 234, 255, 251));
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var (label, path) in new[] { ("CPU", "Cpu"), ("GPU", "Gpu"), ("RAM", "Ram") })
             {
-                Background = new SolidColorBrush(Color.FromArgb(170, 8, 22, 26)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(90, 46, 230, 201)),
+                var dial = new NexusDock.Controls.RingGauge { Width = 34, Height = 34 };
+                dial.SetBinding(NexusDock.Controls.RingGauge.ValueProperty, path + ".Value");
+                dial.SetBinding(NexusDock.Controls.RingGauge.TextProperty, path + ".Text");
+                dial.SetBinding(NexusDock.Controls.RingGauge.RingBrushProperty, path + ".Brush");
+                dial.SetBinding(NexusDock.Controls.RingGauge.IsAlertProperty, path + ".IsAlert");
+                if (modern)
+                {
+                    dial.CoreBrush = new SolidColorBrush(p.GaugeCore);
+                    dial.TrackBrush = new SolidColorBrush(p.GaugeTrack);
+                    dial.TextBrush = new SolidColorBrush(p.GaugeText);
+                }
+                var cell = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(row.Children.Count == 0 ? 0 : 14, 0, 0, 0) };
+                cell.Children.Add(dial);
+                cell.Children.Add(new TextBlock
+                {
+                    Text = label, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = mute,
+                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0)
+                });
+                row.Children.Add(cell);
+            }
+            var face = new Border
+            {
+                CornerRadius = new CornerRadius(22), Padding = new Thickness(8, 6, 14, 6), Child = row,
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(10, 4, 10, 4),
-                Child = _text
+                BorderBrush = new SolidColorBrush(modern ? p.Rim : Color.FromArgb(90, 46, 230, 201)),
+                Background = new LinearGradientBrush(Color.FromArgb(alpha, top.R, top.G, top.B), Color.FromArgb(alpha, bottom.R, bottom.G, bottom.B), 90)
             };
+            // A soft shadow lifts it off the game (on its own layer, so the gauges never redraw it).
+            var shadow = new Border
+            {
+                CornerRadius = new CornerRadius(22), Background = new SolidColorBrush(bottom), IsHitTestVisible = false,
+                CacheMode = new BitmapCache(),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                { Color = modern && p.Soft ? p.ShadowDark : Colors.Black, Direction = 270, ShadowDepth = 3, BlurRadius = 14, Opacity = .55 }
+            };
+            var root = new Grid { Margin = new Thickness(12) };
+            root.Children.Add(shadow);
+            root.Children.Add(face);
+            Content = root;
             SourceInitialized += (s, e) =>
             {
                 Handle = new WindowInteropHelper(this).Handle;
@@ -149,7 +192,6 @@ namespace NexusDock.Views
             };
         }
 
-        public void SetText(string text) => _text.Text = text;
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
@@ -165,7 +207,7 @@ namespace NexusDock.Views
         {
             Show();
             UpdateLayout();
-            double w = SystemParameters.PrimaryScreenWidth, h = SystemParameters.PrimaryScreenHeight, m = 12;
+            double w = SystemParameters.PrimaryScreenWidth, h = SystemParameters.PrimaryScreenHeight, m = 4; // + the 12px shadow room
             Left = corner.EndsWith("Left") ? m : w - ActualWidth - m;
             Top = corner.StartsWith("Bottom") ? h - ActualHeight - m : m;
         }

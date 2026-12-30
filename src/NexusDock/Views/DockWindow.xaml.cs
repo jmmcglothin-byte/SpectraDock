@@ -1327,7 +1327,6 @@ namespace NexusDock.Views
             }
 
             SyncEffects();
-            _overlay?.SetText($"CPU {Fmt(d.CpuTemp, "°")}   GPU {Fmt(d.GpuTemp, "°")}   RAM {Fmt(d.RamLoad, "%")}");
         }
 
         /// <summary>Asked once per PC: the CPU temperature needs PawnIO, so offer to install it (one admin prompt).</summary>
@@ -2245,14 +2244,31 @@ namespace NexusDock.Views
             }
             if (S.GameOverlay)
             {
-                _overlay ??= new MiniOverlay();
-                _overlay.ShowAt(S.OverlayCorner);
+                ShowGameOverlay();
             }
             SyncEffects();
         }
 
         /// <summary>On top of everything, or an ordinary window other apps can cover.</summary>
         private bool _repositionQueued;
+
+        /// <summary>The in-game gauges, rebuilt each time so they match the current surface style.</summary>
+        private void ShowGameOverlay()
+        {
+            try { _overlay?.Close(); } catch { }
+            _overlay = new MiniOverlay(Palette, Modern, VM);
+            _overlay.ShowAt(S.OverlayCorner);
+        }
+
+        /// <summary>Settings → Gaming: shows the in-game overlay for a few seconds.</summary>
+        public void PreviewGameOverlay()
+        {
+            ShowGameOverlay();
+            var shown = _overlay;
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+            t.Tick += (_, _) => { t.Stop(); if (_overlay == shown && !_game.Active) _overlay?.Hide(); };
+            t.Start();
+        }
 
         private void ApplyLayer()
         {

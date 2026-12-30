@@ -997,6 +997,7 @@ namespace NexusDock.Views
             Locked(Pills("Overlay corner", new[] { "TopLeft", "TopRight", "BottomLeft", "BottomRight" }, S.OverlayCorner,
                 v => { S.OverlayCorner = v; Changed(); }, v => v.Replace("Top", "Top ").Replace("Bottom", "Bottom ").ToLower().Trim()),
                 !S.GameModeEnabled || !S.GameOverlay, !S.GameModeEnabled ? "Full-screen detection is off." : "Turn on Hardware overlay to choose its corner.");
+            if (S.GameOverlay) Actions(("Preview overlay", () => _dock.PreviewGameOverlay()));
             Actions(("Window behavior", () => ShowPage("Layout")), ("Gaming scene", () => ShowPage("SignalRGB")));
         }
 
