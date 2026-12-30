@@ -482,8 +482,8 @@ namespace NexusDock.Views
             }
             bool paletteChanged = (VM.PrimaryBrush as SolidColorBrush)?.Color != _primary ||
                                   (VM.AccentBrush as SolidColorBrush)?.Color != _accent;
-            VM.PrimaryBrush = Frozen(_primary);
-            VM.AccentBrush = Frozen(_accent);
+            VM.PrimaryBrush = Frozen(Readable(_primary));
+            VM.AccentBrush = Frozen(Readable(_accent));
             if (paletteChanged) RebuildTabs();
             _lightsWereStreaming = true; // force a repaint of the default light colors
             _neonStaticPainted = false;

@@ -133,6 +133,9 @@ namespace NexusDock.ViewModels
         public Brush GaugeTrack { get => _gaugeTrack; set => Set(ref _gaugeTrack, value); }
         public Brush GaugeText { get => _gaugeText; set => Set(ref _gaugeText, value); }
         public Brush MuteText { get => _muteText; set => Set(ref _muteText, value); }
+        private Brush _badgeFill = new SolidColorBrush(Color.FromArgb(0xEE, 0x10, 0x23, 0x2A)), _badgeEdge = Brushes.Transparent;
+        public Brush BadgeFill { get => _badgeFill; set => Set(ref _badgeFill, value); }
+        public Brush BadgeEdge { get => _badgeEdge; set => Set(ref _badgeEdge, value); }
         private System.Windows.Media.Effects.Effect _tileShadowDark, _tileShadowLight;
         /// <summary>Neumorphic only: the two soft shadows behind each tile (null on other surfaces).</summary>
         public System.Windows.Media.Effects.Effect TileShadowDark { get => _tileShadowDark; set { if (Set(ref _tileShadowDark, value)) Raise(nameof(TileShadowVisibility)); } }

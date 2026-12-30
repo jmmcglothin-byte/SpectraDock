@@ -60,6 +60,30 @@ namespace NexusDock.Views
             return e;
         }
 
+        /// <summary>
+        /// On the light surfaces, bright palette colors (cyan, yellow, mint) are too faint for icons, borders and
+        /// state marks, so they're darkened just enough to reach 3:1 contrast with the surface. Dark surfaces and
+        /// the classic styles keep the colors exactly as chosen.
+        /// </summary>
+        internal Color Readable(Color c)
+        {
+            if (!Modern || !Palette.LightMode) return c;
+            var bg = Palette.Base;
+            for (int i = 0; i < 14 && Contrast(c, bg) < 3.0; i++)
+                c = Color.FromRgb((byte)(c.R * .88), (byte)(c.G * .88), (byte)(c.B * .88));
+            return c;
+        }
+        private static double Luminance(Color c)
+        {
+            static double L(byte v) { double s = v / 255d; return s <= .03928 ? s / 12.92 : Math.Pow((s + .055) / 1.055, 2.4); }
+            return .2126 * L(c.R) + .7152 * L(c.G) + .0722 * L(c.B);
+        }
+        private static double Contrast(Color a, Color b)
+        {
+            double la = Luminance(a), lb = Luminance(b);
+            return (Math.Max(la, lb) + .05) / (Math.Min(la, lb) + .05);
+        }
+
         private void SetSurface()
         {
             Color Shine(byte a) => Color.FromArgb(a, 255, 255, 255);
@@ -77,6 +101,9 @@ namespace NexusDock.Views
                 VM.GaugeCore = null; VM.GaugeTrack = null; VM.GaugeText = null;
                 VM.MuteText = MakeFrozen(Color.FromArgb(0xA6, 234, 255, 251));
                 VM.TileShadowDark = VM.TileShadowLight = null;
+                VM.BadgeFill = MakeFrozen(Color.FromArgb(0xEE, 0x10, 0x23, 0x2A));
+                VM.BadgeEdge = Brushes.Transparent;
+                RefreshPaletteBrushes();
                 return;
             }
             var p = Palette = SurfacePalette.For(S.DockStyle);
@@ -96,6 +123,21 @@ namespace NexusDock.Views
             VM.MuteText = MakeFrozen(p.Mute);
             VM.TileShadowDark = p.Soft ? SoftShadow(p.ShadowDark, true) : null;
             VM.TileShadowLight = p.Soft ? SoftShadow(p.ShadowLight, false) : null;
+            VM.BadgeFill = MakeFrozen(Color.FromArgb(0xF2, p.PopupTop.R, p.PopupTop.G, p.PopupTop.B));
+            VM.BadgeEdge = MakeFrozen(p.Soft ? p.Line : p.Rim);
+            RefreshPaletteBrushes();
+        }
+
+        /// <summary>The palette brushes depend on the surface (light surfaces darken them), so refresh on a change.</summary>
+        private void RefreshPaletteBrushes()
+        {
+            var primary = Frozen(Readable(_primary));
+            var accent = Frozen(Readable(_accent));
+            bool changed = (VM.PrimaryBrush as SolidColorBrush)?.Color != ((SolidColorBrush)primary).Color ||
+                           (VM.AccentBrush as SolidColorBrush)?.Color != ((SolidColorBrush)accent).Color;
+            VM.PrimaryBrush = primary;
+            VM.AccentBrush = accent;
+            if (changed) RebuildTabs();
         }
         private bool IsFlat => EffectiveStyle == "Flat";
         private bool IsFrosted => Modern || EffectiveStyle == "Frosted";
@@ -144,7 +186,9 @@ namespace NexusDock.Views
         // The four modern surfaces keep their own fixed look. The Frosted sliders (color strength, softness) only
         // apply to classic Frosted, so they can no longer wash a modern surface in color.
         private const int ModernSoftness = 2;
-        private double ModernStrength => Pale ? .62 : Raised ? .66 : .74;
+        // Neumorphic is one soft material: SignalRGB tints it lightly instead of repainting it, so tiles keep their
+        // depth. Spatial glass can carry much stronger color.
+        private double ModernStrength => Raised ? (Pale ? .30 : .36) : Pale ? .62 : .74;
         private Color ModernBase => Palette.Base;
         private byte ModernAlpha => _noBackdrop ? (byte)255 : Palette.DockAlpha;
         private bool _modernBasePainted;
