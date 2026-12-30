@@ -66,10 +66,14 @@ internal static class WindowsSnapBar
 
     // Ask Explorer to re-read the setting (as the Settings app does). Some Windows builds only pick it up after
     // signing out; the setting is right either way.
+    // The broadcast goes to every top-level window and can take seconds, so it never runs on the dock's UI thread.
     private static void Notify()
     {
         const uint WM_SETTINGCHANGE = 0x001A, SMTO_ABORTIFHUNG = 0x0002;
-        SendMessageTimeout((IntPtr)0xFFFF, WM_SETTINGCHANGE, IntPtr.Zero, "TraySettings", SMTO_ABORTIFHUNG, 500, out _);
-        SendMessageTimeout((IntPtr)0xFFFF, WM_SETTINGCHANGE, IntPtr.Zero, null, SMTO_ABORTIFHUNG, 500, out _);
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try { SendMessageTimeout((IntPtr)0xFFFF, WM_SETTINGCHANGE, IntPtr.Zero, "TraySettings", SMTO_ABORTIFHUNG, 200, out _); }
+            catch { }
+        });
     }
 }

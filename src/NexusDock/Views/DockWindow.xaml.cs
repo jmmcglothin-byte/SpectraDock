@@ -207,14 +207,22 @@ namespace NexusDock.Views
             if (msg == ReservationMessage && _reserved && !_reserving)
             {
                 long note = wParam.ToInt64();
-                if (note == 1) Dispatcher.BeginInvoke(new Action(Reposition));          // ABN_POSCHANGED
+                // ABN_POSCHANGED: another app bar or the taskbar moved. Queue one reposition at a time: Explorer sends
+                // this again whenever our own position settles, and answering each one could loop forever.
+                if (note == 1 && !_repositionQueued)
+                {
+                    _repositionQueued = true;
+                    Dispatcher.BeginInvoke(new Action(() => { _repositionQueued = false; Reposition(); }), DispatcherPriority.Background);
+                }
                 else if (note == 2) Dispatcher.BeginInvoke(new Action(RestoreDockLayer)); // ABN_FULLSCREENAPP: step behind
             }
-            // The app-bar protocol: tell Explorer when the reserved dock is activated or moved (like the taskbar does).
-            if (_reserved && (msg == 0x0006 || msg == 0x0047)) // WM_ACTIVATE, WM_WINDOWPOSCHANGED
+            // The app-bar protocol: tell Explorer when the reserved dock is activated (like the taskbar does).
+            // (Not every position change: that made Explorer answer with ABN_POSCHANGED, which moved the dock again,
+            // in a loop that froze the dock.)
+            if (_reserved && msg == 0x0006) // WM_ACTIVATE
             {
                 var data = ReservationData();
-                Native.SHAppBarMessage(msg == 0x0006 ? 6u : 9u, ref data); // ABM_ACTIVATE / ABM_WINDOWPOSCHANGED
+                Native.SHAppBarMessage(6u, ref data); // ABM_ACTIVATE
             }
             if (msg == Native.WM_HOTKEY)
             {
@@ -2244,6 +2252,8 @@ namespace NexusDock.Views
         }
 
         /// <summary>On top of everything, or an ordinary window other apps can cover.</summary>
+        private bool _repositionQueued;
+
         private void ApplyLayer()
         {
             ApplyAltTab();

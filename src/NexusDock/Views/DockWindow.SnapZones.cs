@@ -57,6 +57,8 @@ public partial class DockWindow
     [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
 
     /// <summary>Turns Windows' drag-to-top bar off while snap zones are on, and back to the user's value when off.</summary>
+    private bool _snapBarChecked;
+
     private void ApplySnapBar()
     {
         try
@@ -64,7 +66,9 @@ public partial class DockWindow
             if (S.SnapZones)
             {
                 if (S.SnapBarOriginal == WindowsSnapBar.NotSaved) { S.SnapBarOriginal = WindowsSnapBar.Disable(); SaveSettings(); Log.Info("Windows drag-to-top snap layouts off (SpectraDock snap zones on)"); }
-                else if (WindowsSnapBar.Read() != 0) WindowsSnapBar.Disable(); // turned back on elsewhere; keep the saved original
+                // Turned back on elsewhere: switch it off again once per run, not on every settings change.
+                else if (!_snapBarChecked && WindowsSnapBar.Read() != 0) WindowsSnapBar.Disable();
+                _snapBarChecked = true;
             }
             else if (S.SnapBarOriginal != WindowsSnapBar.NotSaved)
             {
