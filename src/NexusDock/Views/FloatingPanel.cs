@@ -125,8 +125,11 @@ namespace NexusDock.Views
 
         public void PlaceOnScreen()
         {
-            if (Layout.HasPx && Handle != IntPtr.Zero)
+            if (Layout.HasPx)
             {
+                // Saved in screen pixels: always restore from that. (Falling through to the first-placement path
+                // while the window had no handle yet re-recorded it mid-startup, at whatever size it had then,
+                // so a right-anchored panel crept left a little on every restart.)
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (Handle == IntPtr.Zero) return;

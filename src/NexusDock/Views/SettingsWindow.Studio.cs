@@ -58,7 +58,8 @@ public partial class SettingsWindow
             });
         }
         if (S.Panels.Any(p => p.IsMain && p.Modules.Count > 0)) Mirror(_dock.Root);
-        foreach (var f in _dock.FloatingPanels) if (f.Content is Visual visual) Mirror(visual);
+        foreach (var f in _dock.FloatingPanels)
+            if (f.Content is FrameworkElement visual && visual.ActualWidth >= 40 && visual.ActualHeight >= 24) Mirror(visual); // skip empty panels
         content.Children.Add(panels);
         _preview.Child = content;
     }
