@@ -78,7 +78,7 @@ namespace NexusDock.Models
             },
             _ => new SurfacePalette // Spatial Dark
             {
-                Base = C(0xFF0C1019), DockAlpha = 0x70, PopupAlpha = 0xD0,
+                Base = C(0xFF0C1019), DockAlpha = 0x70, PopupAlpha = 0xDC,
                 PopupTop = C(0xFF1A2232), PopupBottom = C(0xFF0C1019),
                 Head = C(0xFFFFFFFF), Text = C(0xFFE6EAF2), Mute = C(0xFFBEC7D6),
                 CardTop = C(0x24FFFFFF), CardBottom = C(0x10FFFFFF), CardEdge = C(0x2EFFFFFF),

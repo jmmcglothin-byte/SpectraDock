@@ -214,7 +214,8 @@ namespace NexusDock.Views
             // SignalRGB lighting the whole body: share the dock's live color field.
             if (S.SignalRgbEnabled && S.ZoneGlass)
             {
-                var lit = new Border { CornerRadius = radius, IsHitTestVisible = false, Opacity = .9, Margin = new Thickness(1) };
+                // Glass with no blur behind it: keep the lighting softer so labels stay readable over bright wallpaper.
+                var lit = new Border { CornerRadius = radius, IsHitTestVisible = false, Opacity = p.Soft ? .9 : .55, Margin = new Thickness(1) };
                 lit.SetBinding(Border.BackgroundProperty, new Binding("TintBrush") { Source = VM });
                 layers.Children.Add(lit);
             }
