@@ -118,7 +118,8 @@ internal sealed class SnapZoneBar : SnapOverlay
         }
         var size = PixelSize();
         int x = area.Left + (area.Width - size.Width) / 2, y = area.Top;
-        if (!Native.GetWindowRect(Handle, out var r) || r.Left != x || r.Top != y) PlacePixels(x, y, 0, 0, false);
+        // Move only when it is clearly somewhere else (DPI rounding can differ by a pixel and caused jitter).
+        if (!Native.GetWindowRect(Handle, out var r) || Math.Abs(r.Left - x) > 2 || Math.Abs(r.Top - y) > 2) PlacePixels(x, y, 0, 0, false);
         if (!wasVisible && SystemParameters.ClientAreaAnimation)
             _slide.BeginAnimation(TranslateTransform.YProperty,
                 new DoubleAnimation(-24, 0, TimeSpan.FromMilliseconds(160)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });

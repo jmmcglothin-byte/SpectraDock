@@ -99,9 +99,12 @@ public partial class DockWindow
         _zoneBar ??= new SnapZoneBar(Palette, _primary, VM.TileFill, VM.TileEdge);
         _zoneBar.Reveal(_zoneArea);
         var (layout, zone) = _zoneBar.HitTest(new System.Drawing.Point(cursor.X, cursor.Y));
-        if (layout < 0) { _zoneTarget = Box.Empty; _zonePreview?.Hide(); return; }
+        if (layout < 0) { _zoneTarget = Box.Empty; if (_zonePreview?.IsVisible == true) _zonePreview.Hide(); return; }
         _zoneLayout = layout; _zoneIndex = zone;
-        _zoneTarget = SnapLayouts.Zone(_zoneArea, layout, zone);
+        var target = SnapLayouts.Zone(_zoneArea, layout, zone);
+        // Only touch the overlays when something changed: re-placing them every frame made them blink.
+        if (target == _zoneTarget && _zonePreview?.IsVisible == true) return;
+        _zoneTarget = target;
         _zonePreview ??= new SnapZonePreview(_primary, Palette.LightMode);
         _zonePreview.ShowAt(_zoneTarget);
         _zoneBar.Raise(); // keep the bar above the preview
@@ -110,8 +113,8 @@ public partial class DockWindow
     private void HideZones()
     {
         _zoneTarget = Box.Empty;
-        _zoneBar?.Conceal();
-        _zonePreview?.Hide();
+        if (_zoneBar?.IsVisible == true) _zoneBar.Conceal();
+        if (_zonePreview?.IsVisible == true) _zonePreview.Hide();
     }
 
     /// <summary>Ends the drag. Returns true when the window was dropped on a zone and placed there.</summary>
