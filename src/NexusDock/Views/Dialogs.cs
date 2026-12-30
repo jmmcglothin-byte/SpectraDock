@@ -123,7 +123,7 @@ namespace NexusDock.Views
     {
         public IntPtr Handle { get; private set; }
 
-        public MiniOverlay(NexusDock.Models.SurfacePalette p, bool modern, object gauges)
+        internal MiniOverlay(NexusDock.Models.SurfacePalette p, bool modern, object gauges)
         {
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
