@@ -563,7 +563,8 @@ namespace NexusDock.Views
         private void PageAppearance()
         {
             Section("Appearance");
-            Actions(("Themes & presets…", () => ShowPage("Studio")), ("SignalRGB…", () => ShowPage("SignalRGB")));
+            Actions(("Themes & presets…", () => ShowPage("Studio")), ("SignalRGB…", () => ShowPage("SignalRGB")),
+                ("Preview pop-out", () => _dock.PreviewPopout()), ("Preview snap zones", () => _dock.PreviewSnapZones()));
             SubSection("Surface");
             string style = DockSurfaces.Effective(S.DockStyle, BodySync);
             void SelectSurface(string v) { S.DockStyle = v; Changed(); Rebuild(); }

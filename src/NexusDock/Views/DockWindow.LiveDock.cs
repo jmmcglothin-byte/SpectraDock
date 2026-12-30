@@ -258,6 +258,17 @@ namespace NexusDock.Views
             };
         }
 
+        /// <summary>Settings → Appearance: opens the first mini dock (or the current list) as a pop-out next to
+        /// the dock, so its look can be checked on each surface.</summary>
+        public void PreviewPopout()
+        {
+            var group = S.Lists.SelectMany(l => l.Apps).Select(a => a.MiniDock).FirstOrDefault(m => m != null && m.Apps.Count > 0)
+                        ?? S.Lists.FirstOrDefault(l => l.Id == S.ActiveList && l.Apps.Count > 0)
+                        ?? S.Lists.FirstOrDefault(l => l.Apps.Count > 0);
+            if (group == null) { Notify("Add some apps to a list first."); return; }
+            OpenLiveDock(Root, group);
+        }
+
         private void OpenLiveDock(FrameworkElement anchor, AppList group)
         {
             var popup = OpenDockPopup(anchor, out var side);

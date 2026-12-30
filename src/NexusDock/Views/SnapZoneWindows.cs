@@ -158,6 +158,13 @@ internal sealed class SnapZoneBar : SnapOverlay
         return hot;
     }
 
+    /// <summary>Lights one zone directly (for the preview in Settings).</summary>
+    internal void Highlight(int layout, int zone)
+    {
+        foreach (var (z, l, i) in _zones) z.Background = (l, i) == (layout, zone) ? _zoneHot : _zoneFill;
+        _hot = (layout, zone);
+    }
+
     internal void Conceal()
     {
         _hot = (-1, -1);

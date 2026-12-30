@@ -181,6 +181,40 @@ public partial class DockWindow
         return true;
     }
 
+    /// <summary>Settings → Appearance: shows the snap zone bar for a few seconds, stepping through the zones,
+    /// so its look can be checked on each surface without dragging a window.</summary>
+    public void PreviewSnapZones()
+    {
+        EndZoneDrag(IntPtr.Zero);
+        var monitor = Native.MonitorFromWindow(_hwnd, 2);
+        var info = new Native.MONITORINFO { cbSize = Marshal.SizeOf<Native.MONITORINFO>() };
+        if (!Native.GetMonitorInfo(monitor, ref info)) return;
+        Box dock = Box.Empty;
+        if (!(S.SwitchMode == "Reserved Space" && !_lastBand.IsEmpty) && Native.GetWindowRect(_hwnd, out var dr)) dock = BoundsOf(dr);
+        var area = SnapLayouts.FreeArea(BoundsOf(info.rcWork), dock, DockEdge, Math.Clamp(S.NudgeGap, 0, 32));
+        var bar = _zoneBar = new SnapZoneBar(Palette, _primary, VM.TileFill, VM.TileEdge);
+        var preview = _zonePreview = new SnapZonePreview(_primary, Palette.LightMode);
+        bar.Reveal(area);
+        var steps = new System.Collections.Generic.List<(int l, int z)>();
+        for (int l = 0; l < SnapLayouts.All.Length; l++) steps.Add((l, 0));
+        int step = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+        void Show()
+        {
+            var (l, z) = steps[step];
+            bar.Highlight(l, z);
+            preview.ShowAt(SnapLayouts.Zone(area, l, z));
+            bar.Raise();
+        }
+        timer.Tick += (_, _) =>
+        {
+            if (_zoneBar != bar || ++step >= steps.Count) { timer.Stop(); if (_zoneBar == bar) EndZoneDrag(IntPtr.Zero); return; }
+            Show();
+        };
+        Show();
+        timer.Start();
+    }
+
     // ---------- SpectraFill: offer your other windows for the layout's empty zones ----------
     private SpectraFillPicker _fill;
 
