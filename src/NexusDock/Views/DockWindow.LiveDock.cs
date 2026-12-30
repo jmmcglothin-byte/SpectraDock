@@ -215,7 +215,7 @@ namespace NexusDock.Views
             if (S.SignalRgbEnabled && S.ZoneGlass)
             {
                 // Glass with no blur behind it: keep the lighting softer so labels stay readable over bright wallpaper.
-                var lit = new Border { CornerRadius = radius, IsHitTestVisible = false, Opacity = p.Soft ? .9 : .55, Margin = new Thickness(1) };
+                var lit = new Border { CornerRadius = radius, IsHitTestVisible = false, Opacity = p.Soft ? .3 : .55, Margin = new Thickness(1) }; // Neumorphic stays one soft material
                 lit.SetBinding(Border.BackgroundProperty, new Binding("TintBrush") { Source = VM });
                 layers.Children.Add(lit);
             }
@@ -416,8 +416,8 @@ namespace NexusDock.Views
                     Grid.SetRow(depth, cell.Row);
                     Grid.SetColumnSpan(depth, cell.ColumnSpan);
                     Grid.SetRowSpan(depth, cell.RowSpan);
-                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = VM.TileShadowLight, CacheMode = new BitmapCache() });
-                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = VM.TileShadowDark, CacheMode = new BitmapCache() });
+                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = SoftShadow(pal.ShadowLight, false, 5, 14), CacheMode = new BitmapCache() });
+                    depth.Children.Add(new Border { CornerRadius = new CornerRadius(TileRadius), Background = VM.TileFill, Effect = SoftShadow(pal.ShadowDark, true, 6, 16), CacheMode = new BitmapCache() });
                     tiles.Children.Add(depth);
                     button.PreviewMouseLeftButtonDown += (_, _) => depth.Opacity = .25;
                     button.LostMouseCapture += (_, _) => depth.Opacity = 1;
