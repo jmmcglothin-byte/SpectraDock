@@ -551,6 +551,11 @@ namespace NexusDock.Views
             Hint(S.SnapZones
                 ? "Drag a window to the top of a screen and drop it on a zone. Zones sit right beside the dock, so windows land flush. Windows' own drag-to-top layouts are turned off while this is on (edge snapping and Win+Arrow keys still work), and are put back when you turn this off or uninstall. If Windows' bar still appears, sign out and back in once."
                 : "Windows' own snap layouts are used.");
+            if (S.SnapZones)
+            {
+                Toggle("SpectraFill", S.SpectraFill, v => { S.SpectraFill = v; _dock.SaveSettings(); });
+                Hint("After you drop a window on a zone, live previews of your other windows appear in the next empty zone. Pick one to fill it, or press Esc to leave the rest empty.");
+            }
         }
 
         private void PageAppearance()

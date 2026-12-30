@@ -201,6 +201,8 @@ namespace NexusDock.Models
         public bool NudgeGapTightened { get; set; }
         /// <summary>SpectraDock's own drag-to-top snap layouts (Windows' drag-to-top bar is turned off meanwhile).</summary>
         public bool SnapZones { get; set; } = true;
+        /// <summary>SpectraFill: after a snap, offer your other windows for the layout's empty zones.</summary>
+        public bool SpectraFill { get; set; } = true;
         /// <summary>Windows' EnableSnapBar value from before SpectraDock turned it off (-2: not changed, -1: wasn't set).</summary>
         public int SnapBarOriginal { get; set; } = -2;
         public bool NudgePanels { get; set; } = true;

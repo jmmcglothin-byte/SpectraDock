@@ -18,7 +18,8 @@ internal static class SnapLayouts
         new[] { (0d, 0d, 2 / 3d, 1d), (2 / 3d, 0d, 1 / 3d, 1d) },                             // two thirds + third
         new[] { (0d, 0d, 1 / 3d, 1d), (1 / 3d, 0d, 1 / 3d, 1d), (2 / 3d, 0d, 1 / 3d, 1d) },   // thirds
         new[] { (0d, 0d, .25, 1d), (.25, 0d, .5, 1d), (.75, 0d, .25, 1d) },                   // wide center
-        new[] { (0d, 0d, .5, 1d), (.5, 0d, .5, .5), (.5, .5, .5, .5) },                       // half + two quarters
+        new[] { (0d, 0d, .5, 1d), (.5, 0d, .5, .5), (.5, .5, .5, .5) },                       // split right: tall left, two stacked right
+        new[] { (0d, 0d, .5, .5), (0d, .5, .5, .5), (.5, 0d, .5, 1d) },                       // split left: two stacked left, tall right
         new[] { (0d, 0d, .5, .5), (.5, 0d, .5, .5), (0d, .5, .5, .5), (.5, .5, .5, .5) },     // quarters
     };
 

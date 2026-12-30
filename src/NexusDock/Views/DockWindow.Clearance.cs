@@ -86,6 +86,9 @@ public partial class DockWindow
                 if (KeepsWindowsClear) ClearSoon(hwnd, 250); // let a snap (edge snap) finish its animation first
                 break;
             case EvForeground:
+                _fill?.End(); // another app came to the front: SpectraFill is over (our own picker doesn't raise this)
+                if (KeepsWindowsClear) ClearSoon(hwnd, 30);
+                break;
             case EvMinimizeEnd:
                 if (KeepsWindowsClear) ClearSoon(hwnd, 30);
                 break;

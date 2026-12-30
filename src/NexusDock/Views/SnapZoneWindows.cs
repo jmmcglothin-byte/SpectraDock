@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -184,5 +185,177 @@ internal sealed class SnapZonePreview : SnapOverlay
     {
         if (!IsVisible) Show();
         PlacePixels(zone.X, zone.Y, zone.Width, zone.Height, true);
+    }
+}
+
+/// <summary>
+/// SpectraFill: after a window is snapped into a layout, this picker sits in the next empty zone and shows live
+/// previews of your other windows. Pick one and it fills that zone; the picker moves on to the next empty zone.
+/// Esc, or clicking anywhere else, ends it.
+/// </summary>
+internal sealed class SpectraFillPicker : Window
+{
+    [StructLayout(LayoutKind.Sequential)] private struct TRECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct THUMBPROPS
+    {
+        public uint dwFlags; public TRECT rcDestination; public TRECT rcSource; public byte opacity;
+        [MarshalAs(UnmanagedType.Bool)] public bool fVisible;
+        [MarshalAs(UnmanagedType.Bool)] public bool fSourceClientAreaOnly;
+    }
+    [DllImport("dwmapi.dll")] private static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr thumb);
+    [DllImport("dwmapi.dll")] private static extern int DwmUnregisterThumbnail(IntPtr thumb);
+    [DllImport("dwmapi.dll")] private static extern int DwmUpdateThumbnailProperties(IntPtr thumb, ref THUMBPROPS props);
+    [DllImport("dwmapi.dll")] private static extern int DwmQueryThumbnailSourceSize(IntPtr thumb, out System.Drawing.Size size);
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
+    [DllImport("user32.dll", EntryPoint = "SetWindowPos")] private static extern bool SetPos(IntPtr h, IntPtr after, int x, int y, int w, int height, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int max);
+
+    private readonly SurfacePalette _p;
+    private readonly Color _accent;
+    private readonly Brush _cardFill, _cardEdge, _hover;
+    private readonly WrapPanel _cards = new() { HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly TextBlock _title;
+    private readonly List<(IntPtr thumb, Border slot, IntPtr source)> _thumbs = new();
+    private bool _closing;
+
+    /// <summary>Raised when a window is picked for the current zone.</summary>
+    internal event Action<IntPtr> Picked;
+
+    internal SpectraFillPicker(SurfacePalette p, Color accent, Brush cardFill, Brush cardEdge, Brush hover)
+    {
+        _p = p; _accent = accent; _cardFill = cardFill; _cardEdge = cardEdge; _hover = hover;
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        Topmost = true;
+        Title = "SpectraFill";
+        // Live previews need a normal (not layered) window, so the face is solid.
+        Background = new SolidColorBrush(Color.FromRgb(p.PopupTop.R, p.PopupTop.G, p.PopupTop.B));
+        BorderBrush = new SolidColorBrush(p.Rim.A > 0 ? p.Rim : accent);
+        BorderThickness = new Thickness(1);
+        Left = -32000; Top = -32000; Width = 400; Height = 300;
+
+        _title = new TextBlock
+        {
+            Text = "Fill this zone", FontSize = 17, FontWeight = FontWeights.SemiBold,
+            Foreground = new SolidColorBrush(p.Head), Margin = new Thickness(0, 0, 0, 2), HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var hint = new TextBlock
+        {
+            Text = "Pick a window, or press Esc to leave the rest empty", FontSize = 12,
+            Foreground = new SolidColorBrush(p.Mute), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14)
+        };
+        var stack = new StackPanel { Margin = new Thickness(18), VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(_title);
+        stack.Children.Add(hint);
+        stack.Children.Add(new ScrollViewer { Content = _cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        Content = stack;
+        System.Windows.Documents.TextElement.SetFontFamily(this, new FontFamily("Segoe UI Variable Text, Segoe UI"));
+
+        SourceInitialized += (_, _) =>
+        {
+            var h = new WindowInteropHelper(this).Handle;
+            int round = 2, dark = p.LightMode ? 0 : 1;
+            DwmSetWindowAttribute(h, 33, ref round, sizeof(int)); // rounded corners
+            DwmSetWindowAttribute(h, 20, ref dark, sizeof(int));
+            int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
+            Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex | Native.WS_EX_TOOLWINDOW);
+        };
+        KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) End(); };
+        Deactivated += (_, _) => End();   // clicking anywhere else ends SpectraFill
+        LayoutUpdated += (_, _) => UpdateThumbs();
+        Closed += (_, _) => ClearThumbs();
+    }
+
+    internal void End()
+    {
+        if (_closing) return;
+        _closing = true;
+        Dispatcher.BeginInvoke(new Action(Close));
+    }
+
+    private IntPtr Handle => new WindowInteropHelper(this).EnsureHandle();
+
+    /// <summary>Moves the picker over a zone (pixels, slightly inset) and lists the windows that can fill it.</summary>
+    internal void ShowFor(System.Drawing.Rectangle zone, int zoneNumber, int zoneCount, IReadOnlyList<IntPtr> windows)
+    {
+        ClearThumbs();
+        _cards.Children.Clear();
+        _title.Text = zoneCount > 1 ? $"Fill zone {zoneNumber} of {zoneCount}" : "Fill this zone";
+        foreach (var h in windows) _cards.Children.Add(Card(h));
+        if (!IsVisible) Show();
+        int inset = 6;
+        SetPos(Handle, (IntPtr)(-1), zone.X + inset, zone.Y + inset, zone.Width - inset * 2, zone.Height - inset * 2, 0x0040);
+        Activate();
+        Focus();
+        UpdateLayout();
+        foreach (Border card in _cards.Children)
+        {
+            var (slot, source) = ((Border, IntPtr))card.Tag;
+            if (DwmRegisterThumbnail(Handle, source, out var thumb) == 0) _thumbs.Add((thumb, slot, source));
+        }
+        UpdateThumbs();
+    }
+
+    private Border Card(IntPtr h)
+    {
+        var text = new System.Text.StringBuilder(256);
+        GetWindowText(h, text, text.Capacity);
+        var slot = new Border { Width = 220, Height = 132, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)) };
+        var name = new TextBlock
+        {
+            Text = text.Length > 0 ? text.ToString() : "Window", FontSize = 12.5, FontWeight = FontWeights.Medium, Width = 220,
+            TextTrimming = TextTrimming.CharacterEllipsis, Foreground = new SolidColorBrush(_p.Text), Margin = new Thickness(0, 8, 0, 0)
+        };
+        var body = new StackPanel();
+        body.Children.Add(slot);
+        body.Children.Add(name);
+        var card = new Border
+        {
+            Child = body, Padding = new Thickness(10), Margin = new Thickness(6), CornerRadius = new CornerRadius(14),
+            Background = _cardFill, BorderBrush = _cardEdge, BorderThickness = new Thickness(1), Cursor = System.Windows.Input.Cursors.Hand,
+            Tag = (slot, h)
+        };
+        card.MouseEnter += (_, _) => { card.Background = _hover; card.BorderBrush = new SolidColorBrush(_accent); };
+        card.MouseLeave += (_, _) => { card.Background = _cardFill; card.BorderBrush = _cardEdge; };
+        card.MouseLeftButtonUp += (_, _) => Picked?.Invoke(h);
+        return card;
+    }
+
+    private void UpdateThumbs()
+    {
+        if (_thumbs.Count == 0 || !IsVisible) return;
+        double k = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        foreach (var (thumb, slot, _) in _thumbs)
+        {
+            if (!slot.IsVisible || slot.ActualWidth <= 0) continue;
+            var at = slot.TransformToAncestor(this).Transform(new Point(0, 0));
+            // Keep the window's shape: fit the source inside the slot, centred.
+            double w = slot.ActualWidth, h = slot.ActualHeight;
+            if (DwmQueryThumbnailSourceSize(thumb, out var src) == 0 && src.Width > 0 && src.Height > 0)
+            {
+                double f = Math.Min(w / src.Width, h / src.Height);
+                double dw = src.Width * f, dh = src.Height * f;
+                at = new Point(at.X + (w - dw) / 2, at.Y + (h - dh) / 2);
+                w = dw; h = dh;
+            }
+            // Hide previews scrolled out of view (they'd be drawn over the header).
+            var view = _cards.Parent as ScrollViewer;
+            var top = view?.TransformToAncestor(this).Transform(new Point(0, 0)).Y ?? 0;
+            bool inView = view == null || (at.Y >= top - 1 && at.Y + h <= top + view.ActualHeight + 1);
+            var props = new THUMBPROPS
+            {
+                dwFlags = 0x1 | 0x4 | 0x8 | 0x10, opacity = 255, fVisible = inView, fSourceClientAreaOnly = false,
+                rcDestination = new TRECT { Left = (int)Math.Round(at.X * k), Top = (int)Math.Round(at.Y * k), Right = (int)Math.Round((at.X + w) * k), Bottom = (int)Math.Round((at.Y + h) * k) }
+            };
+            DwmUpdateThumbnailProperties(thumb, ref props);
+        }
+    }
+
+    private void ClearThumbs()
+    {
+        foreach (var t in _thumbs) DwmUnregisterThumbnail(t.thumb);
+        _thumbs.Clear();
     }
 }

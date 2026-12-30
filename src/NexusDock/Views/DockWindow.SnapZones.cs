@@ -21,6 +21,7 @@ public partial class DockWindow
     private System.Drawing.Size _zoneStartSize;
     private Box _zoneArea, _zoneTarget;
     private bool _zoneWasMaximized;
+    private int _zoneLayout = -1, _zoneIndex = -1;
 
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(Native.POINT pt, uint flags);
     [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
@@ -99,6 +100,7 @@ public partial class DockWindow
         _zoneBar.Reveal(_zoneArea);
         var (layout, zone) = _zoneBar.HitTest(new System.Drawing.Point(cursor.X, cursor.Y));
         if (layout < 0) { _zoneTarget = Box.Empty; _zonePreview?.Hide(); return; }
+        _zoneLayout = layout; _zoneIndex = zone;
         _zoneTarget = SnapLayouts.Zone(_zoneArea, layout, zone);
         _zonePreview ??= new SnapZonePreview(_primary, Palette.LightMode);
         _zonePreview.ShowAt(_zoneTarget);
@@ -117,6 +119,8 @@ public partial class DockWindow
     {
         _zoneTimer.Stop();
         var target = _zoneTarget;
+        int layout = _zoneLayout, filledZone = _zoneIndex;
+        var area = _zoneArea;
         bool placed = h != IntPtr.Zero && h == _zoneWindow && !target.IsEmpty;
         _zoneWindow = IntPtr.Zero;
         // A fresh bar per drag, so it always matches the current surface style and colors.
@@ -134,8 +138,67 @@ public partial class DockWindow
                 target.Width + (outer.Width - visible.Width), target.Height + (outer.Height - visible.Height));
             PlaceWindow(h, to);
             Log.Info($"Snap zone: window placed at {target}");
+            StartSpectraFill(layout, filledZone, area, h);
         }), DispatcherPriority.Background);
         return true;
+    }
+
+    // ---------- SpectraFill: offer your other windows for the layout's empty zones ----------
+    private SpectraFillPicker _fill;
+
+    private void StartSpectraFill(int layout, int filledZone, Box area, IntPtr snapped)
+    {
+        _fill?.End();
+        _fill = null;
+        if (!S.SpectraFill || layout < 0 || layout >= SnapLayouts.All.Length) return;
+        var empty = new System.Collections.Generic.List<int>();
+        for (int z = 0; z < SnapLayouts.All[layout].Length; z++) if (z != filledZone) empty.Add(z);
+        var used = new System.Collections.Generic.HashSet<IntPtr> { snapped };
+        if (empty.Count == 0 || FillCandidates(used).Count == 0) return;
+
+        var picker = _fill = new SpectraFillPicker(Palette, _primary, VM.TileFill, VM.TileEdge, VM.HoverFill);
+        IntPtr last = snapped;
+        int total = empty.Count, step = 0;
+        void Next()
+        {
+            var windows = FillCandidates(used);
+            if (empty.Count == 0 || windows.Count == 0) { picker.End(); return; }
+            step++;
+            picker.ShowFor(SnapLayouts.Zone(area, layout, empty[0]), step, total, windows);
+        }
+        picker.Picked += h =>
+        {
+            var zone = SnapLayouts.Zone(area, layout, empty[0]);
+            empty.RemoveAt(0);
+            used.Add(h);
+            last = h;
+            if (Native.IsIconic(h) || IsZoomed(h)) Native.ShowWindow(h, 9); // SW_RESTORE
+            if (VisibleBounds(h, out var visible, out var outer))
+                PlaceWindow(h, new Box(zone.X - (visible.X - outer.X), zone.Y - (visible.Y - outer.Y),
+                    zone.Width + (outer.Width - visible.Width), zone.Height + (outer.Height - visible.Height)));
+            Next();
+        };
+        picker.Closed += (_, _) =>
+        {
+            if (_fill == picker) _fill = null;
+            if (last != IntPtr.Zero) Native.SetForegroundWindow(last); // the last window you placed ends up in front
+        };
+        Next();
+        Log.Info($"SpectraFill: {total} zone(s) to fill");
+    }
+
+    /// <summary>Other app windows that could fill a zone, front to back (as Alt+Tab lists them), at most nine.</summary>
+    private System.Collections.Generic.List<IntPtr> FillCandidates(System.Collections.Generic.HashSet<IntPtr> used)
+    {
+        var list = new System.Collections.Generic.List<IntPtr>();
+        Native.EnumWindows((h, _) =>
+        {
+            if (list.Count >= 9) return false;
+            if (!used.Contains(h) && !Native.IsIconic(h) && Native.GetWindowTextLength(h) > 0 && Clearable(h, out _, allowMaximized: true))
+                list.Add(h);
+            return true;
+        }, IntPtr.Zero);
+        return list;
     }
 
     private uint DockEdge => S.Vertical ? (S.VerticalEdge == "Left" ? 0u : 2u) : (S.HorizontalEdge == "Top" ? 1u : 3u);

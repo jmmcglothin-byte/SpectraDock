@@ -52,6 +52,10 @@ void Check(bool ok) { if (!ok) throw new Exception("Preset assertion failed"); }
     // Reserved Space (no dock to cut) uses the work area as is; a portrait screen turns columns into rows.
     Check(SnapLayouts.FreeArea(new Box(0,0,1920,1040), Box.Empty, 0, 4) == new Box(0,0,1920,1040));
     Check(SnapLayouts.Zone(new Box(0,0,1080,1920),0,1) == new Box(0,960,1080,960));
+    // Split left: two stacked zones on the left, one tall zone on the right (the mirror of split right).
+    int splitLeft = 5;
+    Check(SnapLayouts.Zone(free,splitLeft,0) == new Box(100,0,910,520) && SnapLayouts.Zone(free,splitLeft,1) == new Box(100,520,910,520)
+        && SnapLayouts.Zone(free,splitLeft,2) == new Box(1010,0,910,1040));
     Check(Settings.CreateDefault().SwitchMode == "Smart Nudge");
 }
 Check(Settings.CreateDefault().DockStyle == "Spatial Dark");
