@@ -123,8 +123,12 @@ namespace NexusDock.Views
                 Set("UiControl", p.Soft ? p.CardTop : light ? Color.FromArgb(0xC8, 255, 255, 255) : Color.FromArgb(0x1F, 255, 255, 255));
                 Set("UiControlHover", p.Hover);
                 Set("UiControlPress", p.Selected);
-                Set("UiEdge", light ? Color.FromArgb(0x33, 0x1B, 0x24, 0x36) : p.Soft ? p.Line : Color.FromArgb(0x38, 255, 255, 255));
-                Set("UiField", p.Soft ? p.Selected : light ? Color.FromArgb(0xB0, 255, 255, 255) : Color.FromArgb(0x66, 0x0B, 0x0E, 0x15));
+                Set("UiEdge", light ? Color.FromArgb(0x47, 0x1B, 0x24, 0x36) : Color.FromArgb(0x40, 255, 255, 255));
+                // Text boxes: a pressed-in tone a step darker than the sidebar on soft surfaces, near-white on light glass,
+                // a dark well on dark glass. All get a visible edge (UiEdge) so they never melt into the sidebar.
+                static Color Shade(Color c, double f) => Color.FromRgb((byte)(c.R * f), (byte)(c.G * f), (byte)(c.B * f));
+                Set("UiField", p.Soft ? Shade(p.PopupBottom, light ? .92 : .78)
+                    : light ? Color.FromArgb(0xF2, 255, 255, 255) : Color.FromArgb(0x80, 0x08, 0x0B, 0x12));
                 Set("UiTrack", p.GaugeTrack);
                 Set("UiTrackEdge", light ? Color.FromArgb(0x40, 0x1B, 0x24, 0x36) : Color.FromArgb(0x50, 255, 255, 255));
                 Set("UiAccent", accent); Set("UiAccentSoft", A(accent, light ? (byte)0x26 : (byte)0x22)); Set("UiAccentEdge", A(accent, 0x90));

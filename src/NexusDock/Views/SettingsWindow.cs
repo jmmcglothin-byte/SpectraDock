@@ -142,7 +142,7 @@ namespace NexusDock.Views
                 if (Environment.OSVersion.Version.Build >= 22621) Background = Ui.Window; else Background = Ui.Panel;
                 _navScroll.Background = Ui.Sidebar;
                 _preview.Background = Ui.Sidebar; _preview.BorderBrush = Ui.Line;
-                _search.Background = Ui.Field; _search.Foreground = Ui.Text; _search.CaretBrush = Ui.Text; _search.BorderBrush = Ui.Line;
+                _search.Background = Ui.Field; _search.Foreground = Ui.Text; _search.CaretBrush = Ui.Text; _search.BorderBrush = Ui.Edge;
                 BuildNav();
                 Rebuild();
                 if (IsLoaded) Ui.Glass(this, Environment.OSVersion.Version.Build >= 22621);
@@ -1326,7 +1326,8 @@ namespace NexusDock.Views
             Background = Ui.Field,
             Foreground = Ui.Text,
             CaretBrush = Ui.Text,
-            BorderBrush = Ui.Line,
+            BorderBrush = Ui.Edge,
+            BorderThickness = new Thickness(1),
             VerticalAlignment = VerticalAlignment.Center
         };
 
