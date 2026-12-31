@@ -62,8 +62,9 @@ namespace NexusDock.Views
                 Background = Ui.Sidebar
             };
             var search = new StackPanel { Margin = new Thickness(12, 12, 10, 0) };
-            search.Children.Add(new TextBlock { Text = "Find a setting   ·   Ctrl+F", Foreground = Ui.Dim,
-                FontSize = 12, Margin = new Thickness(2, 0, 0, 4) });
+            var findHint = new TextBlock { Text = "Find a setting   ·   Ctrl+F", FontSize = 12, Margin = new Thickness(2, 0, 0, 4) };
+            findHint.SetResourceReference(TextBlock.ForegroundProperty, "UiDim");
+            search.Children.Add(findHint);
             System.Windows.Automation.AutomationProperties.SetName(_search, "Find a setting");
             search.Children.Add(_search);
             _search.TextChanged += (_, _) => { BuildNav(); _navScroll.ScrollToTop(); };
@@ -93,7 +94,12 @@ namespace NexusDock.Views
             grid.Children.Add(pageScroll);
             Content = grid;
             SourceInitialized += OnSourceInitialized;
-            Closed += (s, e) => { _statusTimer.Stop(); _preview.Child = null; };
+            // Follow the dock's surface: recolor and rebuild (debounced) whenever its theme changes.
+            var themeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            themeTimer.Tick += (s, e) => { themeTimer.Stop(); Retheme(); };
+            Action onTheme = () => { themeTimer.Stop(); themeTimer.Start(); };
+            Ui.ThemeChanged += onTheme;
+            Closed += (s, e) => { Ui.ThemeChanged -= onTheme; themeTimer.Stop(); _statusTimer.Stop(); _preview.Child = null; };
             _statusTimer.Tick += (s, e) =>
             {
                 if (_rules != RuleState() && !IsKeyboardFocusWithinEditor() && Mouse.LeftButton == MouseButtonState.Released) Rebuild();
@@ -126,6 +132,22 @@ namespace NexusDock.Views
             _dock.SaveSettings();
             _dock.ApplySettings();
             if (lists) { _dock.RebuildTabs(); _dock.RebuildApps(); }
+        }
+
+        private void Retheme()
+        {
+            try
+            {
+                Foreground = Ui.Text;
+                if (Environment.OSVersion.Version.Build >= 22621) Background = Ui.Window; else Background = Ui.Panel;
+                _navScroll.Background = Ui.Sidebar;
+                _preview.Background = Ui.Sidebar; _preview.BorderBrush = Ui.Line;
+                _search.Background = Ui.Field; _search.Foreground = Ui.Text; _search.CaretBrush = Ui.Text; _search.BorderBrush = Ui.Line;
+                BuildNav();
+                Rebuild();
+                if (IsLoaded) Ui.Glass(this, Environment.OSVersion.Version.Build >= 22621);
+            }
+            catch (Exception ex) { Log.Error("Settings theme refresh failed", ex); }
         }
 
         private void Rebuild()

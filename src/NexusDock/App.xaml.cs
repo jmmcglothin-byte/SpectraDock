@@ -90,6 +90,7 @@ namespace NexusDock
 
             base.OnStartup(e);
             Log.Info("SpectraDock starting (" + NexusDock.Services.Log.BuildLabel + ")");
+            NexusDock.Views.Ui.InitTheme();
 
             // If the dock crashed last time, put the taskbar back before applying settings again.
             TaskbarService.RestoreFromLockFile();
