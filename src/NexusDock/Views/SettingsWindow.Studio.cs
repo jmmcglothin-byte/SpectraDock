@@ -12,9 +12,9 @@ namespace NexusDock.Views;
 
 public partial class SettingsWindow
 {
-    private static readonly Brush Mint = new SolidColorBrush(Color.FromRgb(114, 242, 219));
+    private static Brush Mint => Ui.Accent; // section headings and highlights follow the dock's accent
     private readonly Border _preview = new() { Margin = new Thickness(22, 18, 22, 0),
-        Background = new SolidColorBrush(Color.FromRgb(6, 14, 23)), CornerRadius = new CornerRadius(10),
+        Background = Ui.Sidebar, CornerRadius = new CornerRadius(10),
         Padding = new Thickness(16, 12, 16, 12), BorderBrush = Ui.Line, BorderThickness = new Thickness(1) };
     private DockPreset _pending, _undo;
     private Settings _draft;

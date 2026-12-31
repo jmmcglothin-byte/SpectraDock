@@ -134,6 +134,8 @@ namespace NexusDock.Views
             // Hover and press fills as app-wide resources: menus and pop-ups have no window ancestor to bind to.
             Application.Current.Resources["DockHover"] = VM.HoverFill;
             Application.Current.Resources["DockPressed"] = VM.SelectedFill;
+            // Settings and the dialogs follow the dock's surface and accent.
+            Ui.ApplyTheme(Palette, Modern, Readable(_primary));
             var primary = Frozen(Readable(_primary));
             var accent = Frozen(Readable(_accent));
             bool changed = (VM.PrimaryBrush as SolidColorBrush)?.Color != ((SolidColorBrush)primary).Color ||

@@ -11,11 +11,91 @@ namespace NexusDock.Views
 {
     internal static class Ui
     {
-        public static readonly Brush Text = Make(234, 255, 251);
-        public static readonly Brush Dim = Make(150, 180, 178);
-        public static readonly Brush Danger = Make(255, 138, 128);
-        public static readonly Brush Panel = new SolidColorBrush(Color.FromArgb(250, 14, 30, 34));
-        public static readonly Brush Line = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255));
+        // The colors of Settings and every dialog. These are shared, live brushes: ApplyTheme changes their colors in
+        // place, so open windows follow the dock's surface the moment it changes. (The XAML styles use them by key.)
+        public static readonly SolidColorBrush Text = Live("UiText", Color.FromRgb(234, 255, 251));
+        public static readonly SolidColorBrush Dim = Live("UiDim", Color.FromRgb(150, 180, 178));
+        public static readonly SolidColorBrush Danger = Live("UiDanger", Color.FromRgb(255, 138, 128));
+        public static readonly SolidColorBrush Panel = Live("UiPanel", Color.FromArgb(250, 14, 30, 34));
+        public static readonly SolidColorBrush Line = Live("UiLine", Color.FromArgb(60, 255, 255, 255));
+        public static readonly SolidColorBrush Window = Live("UiWindow", Color.FromArgb(226, 12, 21, 30));
+        public static readonly SolidColorBrush Sidebar = Live("UiSidebar", Color.FromArgb(40, 0, 0, 0));
+        public static readonly SolidColorBrush Control = Live("UiControl", Color.FromArgb(0x14, 255, 255, 255));
+        public static readonly SolidColorBrush ControlHover = Live("UiControlHover", Color.FromArgb(0x26, 255, 255, 255));
+        public static readonly SolidColorBrush ControlPress = Live("UiControlPress", Color.FromArgb(0x36, 255, 255, 255));
+        public static readonly SolidColorBrush Edge = Live("UiEdge", Color.FromArgb(0x3C, 255, 255, 255));
+        public static readonly SolidColorBrush Field = Live("UiField", Color.FromArgb(40, 255, 255, 255));
+        public static readonly SolidColorBrush Track = Live("UiTrack", Color.FromArgb(0x40, 255, 255, 255));
+        public static readonly SolidColorBrush TrackEdge = Live("UiTrackEdge", Color.FromArgb(0x60, 255, 255, 255));
+        public static readonly SolidColorBrush Accent = Live("UiAccent", Color.FromRgb(46, 230, 201));
+        public static readonly SolidColorBrush AccentSoft = Live("UiAccentSoft", Color.FromArgb(25, 46, 230, 201));
+        public static readonly SolidColorBrush AccentEdge = Live("UiAccentEdge", Color.FromArgb(110, 46, 230, 201));
+        public static readonly SolidColorBrush AccentText = Live("UiAccentText", Color.FromRgb(124, 250, 226));
+        public static readonly SolidColorBrush OnAccent = Live("UiOnAccent", Color.FromRgb(10, 26, 31));
+        public static readonly SolidColorBrush Knob = Live("UiKnob", Color.FromRgb(242, 255, 253));
+        public static readonly SolidColorBrush Coffee = Live("UiCoffee", Color.FromRgb(255, 214, 10));
+        /// <summary>True while a light surface is chosen (title bars follow it).</summary>
+        public static bool LightTheme { get; private set; }
+
+        private static SolidColorBrush Live(string key, Color c)
+        {
+            var b = new SolidColorBrush(c);
+            try { if (Application.Current != null) Application.Current.Resources[key] = b; } catch { }
+            return b;
+        }
+
+        /// <summary>Recolors Settings and the dialogs to match the dock's surface (or the classic dark look).</summary>
+        public static void ApplyTheme(NexusDock.Models.SurfacePalette p, bool modern, Color accent)
+        {
+            static Color A(Color c, byte a) => Color.FromArgb(a, c.R, c.G, c.B);
+            if (!modern)
+            {
+                LightTheme = false;
+                Text.Color = Color.FromRgb(234, 255, 251); Dim.Color = Color.FromRgb(150, 180, 178);
+                Danger.Color = Color.FromRgb(255, 138, 128); Panel.Color = Color.FromArgb(250, 14, 30, 34);
+                Line.Color = Color.FromArgb(60, 255, 255, 255); Window.Color = Color.FromArgb(226, 12, 21, 30);
+                Sidebar.Color = Color.FromArgb(40, 0, 0, 0); Control.Color = Color.FromArgb(0x14, 255, 255, 255);
+                ControlHover.Color = Color.FromArgb(0x26, 255, 255, 255); ControlPress.Color = Color.FromArgb(0x36, 255, 255, 255);
+                Edge.Color = Color.FromArgb(0x3C, 255, 255, 255); Field.Color = Color.FromArgb(40, 255, 255, 255);
+                Track.Color = Color.FromArgb(0x40, 255, 255, 255); TrackEdge.Color = Color.FromArgb(0x60, 255, 255, 255);
+                accent = Color.FromRgb(46, 230, 201);
+                Accent.Color = accent; AccentSoft.Color = A(accent, 25); AccentEdge.Color = A(accent, 110);
+                AccentText.Color = Color.FromRgb(124, 250, 226); OnAccent.Color = Color.FromRgb(10, 26, 31);
+                Knob.Color = Color.FromRgb(242, 255, 253); Coffee.Color = Color.FromRgb(255, 214, 10);
+            }
+            else
+            {
+                bool light = LightTheme = p.LightMode;
+                Text.Color = p.Text; Dim.Color = p.Mute;
+                Danger.Color = light ? Color.FromRgb(168, 26, 60) : Color.FromRgb(255, 154, 170);
+                Panel.Color = p.PopupTop;
+                Line.Color = p.Line;
+                Window.Color = A(p.PopupTop, 0xF6);
+                Sidebar.Color = p.Soft ? A(p.PopupBottom, 0xFF) : light ? Color.FromArgb(0x10, 0x1B, 0x24, 0x36) : Color.FromArgb(0x30, 0, 0, 0);
+                Control.Color = p.Soft ? p.CardTop : light ? Color.FromArgb(0xC8, 255, 255, 255) : Color.FromArgb(0x1F, 255, 255, 255);
+                ControlHover.Color = p.Hover;
+                ControlPress.Color = p.Selected;
+                Edge.Color = light ? Color.FromArgb(0x33, 0x1B, 0x24, 0x36) : p.Soft ? p.Line : Color.FromArgb(0x38, 255, 255, 255);
+                Field.Color = p.Soft ? p.Selected : light ? Color.FromArgb(0xB0, 255, 255, 255) : Color.FromArgb(0x66, 0x0B, 0x0E, 0x15);
+                Track.Color = p.GaugeTrack;
+                TrackEdge.Color = light ? Color.FromArgb(0x40, 0x1B, 0x24, 0x36) : Color.FromArgb(0x50, 255, 255, 255);
+                Accent.Color = accent; AccentSoft.Color = A(accent, light ? (byte)0x26 : (byte)0x22); AccentEdge.Color = A(accent, 0x90);
+                AccentText.Color = accent;
+                // Text and knobs on an accent fill: dark on bright colors, white on dark ones.
+                double lum = (.2126 * accent.R + .7152 * accent.G + .0722 * accent.B) / 255;
+                OnAccent.Color = lum > .55 ? Color.FromRgb(10, 22, 30) : Colors.White;
+                Knob.Color = light ? Colors.White : Color.FromRgb(242, 255, 253);
+                Coffee.Color = light ? Color.FromRgb(140, 96, 0) : Color.FromRgb(255, 214, 10);
+            }
+            // Title bars of the open dialogs follow light or dark.
+            foreach (System.Windows.Window w in Application.Current.Windows)
+            {
+                var h = new WindowInteropHelper(w).Handle;
+                if (h == IntPtr.Zero || w is DockWindow || w is FloatingPanel) continue;
+                int dark = LightTheme ? 0 : 1;
+                Native.DwmSetWindowAttribute(h, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+            }
+        }
         public static readonly FontFamily Glyphs = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
@@ -55,7 +135,7 @@ namespace NexusDock.Views
         public static void Glass(Window w, bool acrylic = true)
         {
             var hwnd = new WindowInteropHelper(w).Handle;
-            int dark = 1, backdrop = 3, corner = Native.DWMWCP_ROUND;
+            int dark = LightTheme ? 0 : 1, backdrop = 3, corner = Native.DWMWCP_ROUND;
             Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
             Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
             if (acrylic) Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_SYSTEMBACKDROP_TYPE, ref backdrop, sizeof(int));

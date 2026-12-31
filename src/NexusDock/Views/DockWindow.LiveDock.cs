@@ -146,7 +146,7 @@ namespace NexusDock.Views
 
         private Border DockPopupShell(Popup popup, UIElement panel, bool mini = false)
         {
-            if (Modern && mini) return ModernPopupShell(popup, panel); // other pop-ups still use dark text styling
+            if (Modern) return ModernPopupShell(popup, panel); // dialog text follows the surface too (Ui.ApplyTheme)
             var glass = new Border
             {
                 Padding = new Thickness(1.5), CornerRadius = new CornerRadius(13),

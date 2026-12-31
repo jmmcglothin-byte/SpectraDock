@@ -47,7 +47,7 @@ namespace NexusDock.Views
             FontSize = 13;
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
-            Background = new SolidColorBrush(Color.FromArgb(226, 12, 21, 30));
+            Background = Ui.Window;
             Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/NexusDock.ico"));
             // Sidebar of pages (one per module and topic) + the selected page.
             var grid = new Grid();
@@ -59,7 +59,7 @@ namespace NexusDock.Views
             {
                 Content = _nav,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Background = new SolidColorBrush(Color.FromArgb(40, 0, 0, 0))
+                Background = Ui.Sidebar
             };
             var search = new StackPanel { Margin = new Thickness(12, 12, 10, 0) };
             search.Children.Add(new TextBlock { Text = "Find a setting   ·   Ctrl+F", Foreground = Ui.Dim,
@@ -293,10 +293,10 @@ namespace NexusDock.Views
                 if (k == NavKey)
                 {
                     b.FontWeight = FontWeights.SemiBold;
-                    b.Background = new SolidColorBrush(Color.FromArgb(25, 46, 230, 201));
+                    b.Background = Ui.AccentSoft;
                 }
-                b.BorderBrush = k == NavKey ? new SolidColorBrush(Color.FromArgb(110, 46, 230, 201)) : Brushes.Transparent;
-                b.Foreground = k == NavKey ? new SolidColorBrush(Color.FromRgb(124, 250, 226)) : Ui.Text;
+                b.BorderBrush = k == NavKey ? Ui.AccentEdge : Brushes.Transparent;
+                b.Foreground = k == NavKey ? Ui.AccentText : Ui.Text;
                 b.Click += (_, _) => ShowPage(k);
                 _nav.Children.Add(b);
                 if (k == NavKey && words.Length == 0) b.Loaded += (_, _) => b.BringIntoView();
@@ -317,9 +317,9 @@ namespace NexusDock.Views
             coffee.HorizontalContentAlignment = HorizontalAlignment.Left;
             coffee.Margin = new Thickness(0, 4, 0, 1);
             coffee.Padding = new Thickness(10, 7, 10, 7);
-            coffee.Foreground = new SolidColorBrush(Color.FromRgb(255, 214, 10));
+            coffee.Foreground = Ui.Coffee;
             coffee.Background = new SolidColorBrush(Color.FromArgb(0x1A, 255, 214, 10));
-            coffee.BorderBrush = new SolidColorBrush(Color.FromRgb(255, 214, 10));
+            coffee.BorderBrush = Ui.Coffee;
             coffee.ToolTip = "Enjoying SpectraDock? Support it on PayPal.";
             coffee.Click += (s, e) => UpdateService.OpenCoffee();
             _nav.Children.Add(coffee);
@@ -371,7 +371,7 @@ namespace NexusDock.Views
         private static TextBlock Reason(string reason) => new TextBlock
         {
             Text = reason,
-            Foreground = new SolidColorBrush(Color.FromRgb(188, 206, 223)),
+            Foreground = Ui.Dim,
             FontSize = 12.5,
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 9)
@@ -402,7 +402,7 @@ namespace NexusDock.Views
                 Text = title,
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(46, 230, 201)),
+                Foreground = Ui.Accent,
                 Margin = new Thickness(0, 16, 0, 2)
             });
         }
@@ -1137,8 +1137,8 @@ namespace NexusDock.Views
             if (_sensorStatus != null) _sensorStatus.Text = "Sensors: " + _dock.SensorStatus;
             if (_srgbStatus == null) return;
             if (!S.SignalRgbEnabled) { _srgbStatus.Text = "● Off — enable SignalRGB to configure zones and scenes"; _srgbStatus.Foreground = Ui.Dim; }
-            else if (_dock.SignalRgbStreaming) { _srgbStatus.Text = "● Connected to SignalRGB" + (_dock.SignalRgbProtocol == 2 ? " (add-on 1.2.0 with the Glass zone)" : _dock.SignalRgbProtocol == 1 ? ". The add-on is an older version without the Glass zone: click \"Add or update in SignalRGB\"." : ""); _srgbStatus.Foreground = new SolidColorBrush(Color.FromRgb(46, 230, 201)); }
-            else { _srgbStatus.Text = "● Waiting for SignalRGB. Add the add-on below if you have not yet, and check SpectraDock is enabled under Devices."; _srgbStatus.Foreground = new SolidColorBrush(Color.FromRgb(255, 214, 10)); }
+            else if (_dock.SignalRgbStreaming) { _srgbStatus.Text = "● Connected to SignalRGB" + (_dock.SignalRgbProtocol == 2 ? " (add-on 1.2.0 with the Glass zone)" : _dock.SignalRgbProtocol == 1 ? ". The add-on is an older version without the Glass zone: click \"Add or update in SignalRGB\"." : ""); _srgbStatus.Foreground = Ui.Accent; }
+            else { _srgbStatus.Text = "● Waiting for SignalRGB. Add the add-on below if you have not yet, and check SpectraDock is enabled under Devices."; _srgbStatus.Foreground = Ui.Coffee; }
         }
 
         // =====================================================================
@@ -1300,7 +1300,7 @@ namespace NexusDock.Views
             Text = text ?? "",
             Width = width,
             Padding = new Thickness(6, 3, 6, 3),
-            Background = new SolidColorBrush(Color.FromArgb(50, 0, 0, 0)),
+            Background = Ui.Field,
             Foreground = Ui.Text,
             CaretBrush = Ui.Text,
             BorderBrush = Ui.Line,
@@ -1338,7 +1338,7 @@ namespace NexusDock.Views
             {
                 MaxHeight = 300,
                 Width = 260,
-                Background = new SolidColorBrush(Color.FromArgb(245, 14, 28, 32)),
+                Background = Ui.Panel,
                 Foreground = Ui.Text,
                 BorderBrush = Ui.Line
             };
@@ -1504,7 +1504,7 @@ namespace NexusDock.Views
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(12, 8, 12, 10),
                 Margin = new Thickness(0, 8, 0, 4),
-                Background = new SolidColorBrush(Color.FromArgb(25, 255, 255, 255))
+                Background = Ui.Control
             };
             var stack = new StackPanel();
             card.Child = stack;
