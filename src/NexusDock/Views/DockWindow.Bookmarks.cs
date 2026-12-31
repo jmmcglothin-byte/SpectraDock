@@ -107,7 +107,7 @@ namespace NexusDock.Views
         {
             var menu = NewPopup(anchor);
             var panel = new StackPanel { MinWidth = 215, MaxWidth = 310 };
-            var title = LiveText(EntryName(entry), 13, Ui.Dim);
+            var title = LiveText(EntryName(entry), 13, PopDim);
             title.Margin = new Thickness(10, 6, 10, 4);
             panel.Children.Add(title);
             void Item(string icon, string label, Action action)

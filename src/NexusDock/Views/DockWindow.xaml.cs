@@ -1599,7 +1599,7 @@ namespace NexusDock.Views
 
             var popup = NewPopup(DownloadsButton);
             var stack = new StackPanel { Width = 350 };
-            var heading = LiveText("Downloads", 17, Ui.Text);
+            var heading = LiveText("Downloads", 17, PopText);
             heading.Margin = new Thickness(9, 4, 8, 6);
             heading.FontWeight = FontWeights.SemiBold;
             stack.Children.Add(heading);
@@ -1622,13 +1622,13 @@ namespace NexusDock.Views
                     if (item.InProgress)
                     {
                         var card = new StackPanel { Margin = new Thickness(10, 7, 10, 8) };
-                        var name = LiveText(item.Name, 13, Ui.Text);
+                        var name = LiveText(item.Name, 13, PopText);
                         name.FontWeight = FontWeights.SemiBold;
                         name.ToolTip = item.Path;
                         card.Children.Add(name);
                         var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 5,
                             Margin = new Thickness(0, 7, 0, 5), Foreground = VM.AccentBrush,
-                            Background = Ui.Line, BorderThickness = new Thickness(0) };
+                            Background = PopLine, BorderThickness = new Thickness(0) };
                         System.Windows.Automation.AutomationProperties.SetName(bar, item.Name);
                         card.Children.Add(bar);
                         var info = new DockPanel();
@@ -1636,7 +1636,7 @@ namespace NexusDock.Views
                         speed.Margin = new Thickness(8, 0, 0, 0);
                         DockPanel.SetDock(speed, Dock.Right);
                         info.Children.Add(speed);
-                        var stats = LiveText(WindowsRepair.FormatBytes(item.Bytes) + " on disk", 12, Ui.Dim);
+                        var stats = LiveText(WindowsRepair.FormatBytes(item.Bytes) + " on disk", 12, PopDim);
                         info.Children.Add(stats);
                         card.Children.Add(info);
                         list.Children.Add(card);
@@ -1689,7 +1689,7 @@ namespace NexusDock.Views
                     b.MouseRightButtonUp += (s, a) => { a.Handled = true; ShowDownloadMenu(b, item, popup); };
                     list.Children.Add(b);
                 }
-                if (files.Count == 0) list.Children.Add(LiveText("Your Downloads folder is empty", 13, Ui.Dim));
+                if (files.Count == 0) list.Children.Add(LiveText("Your Downloads folder is empty", 13, PopDim));
                 heading.Text = rows.Count == 0 ? "Downloads" : $"Downloads  ·  {rows.Count} in progress";
             }
 
@@ -2529,27 +2529,49 @@ namespace NexusDock.Views
             HorizontalOffset = PopupPlacement(target) == PlacementMode.Right ? 6 : PopupPlacement(target) == PlacementMode.Left ? -6 : 0
         };
 
-        private static Border PopupChrome(UIElement content)
+        /// <summary>Text colors for the dock's menus and pop-ups, matching the current surface.</summary>
+        private Brush PopText => Modern ? Frozen(Palette.Text) : Ui.Text;
+        private Brush PopDim => Modern ? Frozen(Palette.Mute) : Ui.Dim;
+        private Brush PopLine => Modern ? Frozen(Palette.Line) : Ui.Line;
+
+        /// <summary>The frame of the dock's menus and pop-ups (downloads, recent windows, app menus…). On the modern
+        /// surfaces it uses the surface's own colors, so a light dock gets light, readable menus.</summary>
+        private Border PopupChrome(UIElement content)
         {
             var border = new Border
             {
-                Background = new SolidColorBrush(Color.FromArgb(245, 16, 34, 38)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12),
+                CornerRadius = new CornerRadius(Modern ? 16 : 12),
                 Padding = new Thickness(6),
                 Margin = new Thickness(10),
-                Effect = new DropShadowEffect { ShadowDepth = 0, BlurRadius = 18, Opacity = 0.5 },
                 Child = content
             };
-            TextElement.SetForeground(border, new SolidColorBrush(Color.FromRgb(234, 255, 251)));
+            if (Modern)
+            {
+                var p = Palette;
+                byte a = p.Soft ? (byte)255 : (byte)0xF2; // no blur behind a pop-up, so it needs a solid body to read
+                var bg = new LinearGradientBrush(Color.FromArgb(a, p.PopupTop.R, p.PopupTop.G, p.PopupTop.B),
+                    Color.FromArgb(a, p.PopupBottom.R, p.PopupBottom.G, p.PopupBottom.B), 90);
+                bg.Freeze();
+                border.Background = bg;
+                border.BorderBrush = Frozen(p.Soft ? p.Line : p.Rim);
+                border.Effect = new DropShadowEffect { ShadowDepth = 4, Direction = 270, BlurRadius = 18,
+                    Color = p.Soft ? p.ShadowDark : Colors.Black, Opacity = p.LightMode ? .30 : .55 };
+            }
+            else
+            {
+                border.Background = new SolidColorBrush(Color.FromArgb(245, 16, 34, 38));
+                border.BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255));
+                border.Effect = new DropShadowEffect { ShadowDepth = 0, BlurRadius = 18, Opacity = 0.5 };
+            }
+            TextElement.SetForeground(border, PopText);
             TextElement.SetFontFamily(border, new FontFamily("Segoe UI Variable Text, Segoe UI"));
             return border;
         }
 
         private Button MenuButton(object glyph, string text, bool danger = false, double indent = 0)
         {
-            var color = danger ? new SolidColorBrush(Color.FromRgb(255, 138, 128)) : new SolidColorBrush(Color.FromRgb(234, 255, 251));
+            var color = danger ? new SolidColorBrush(Modern && Palette.LightMode ? Color.FromRgb(168, 26, 60) : Color.FromRgb(255, 138, 128)) : PopText;
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(indent, 0, 0, 0) };
             if (glyph is FrameworkElement image)
             {

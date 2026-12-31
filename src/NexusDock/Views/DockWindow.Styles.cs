@@ -131,6 +131,9 @@ namespace NexusDock.Views
         /// <summary>The palette brushes depend on the surface (light surfaces darken them), so refresh on a change.</summary>
         private void RefreshPaletteBrushes()
         {
+            // Hover and press fills as app-wide resources: menus and pop-ups have no window ancestor to bind to.
+            Application.Current.Resources["DockHover"] = VM.HoverFill;
+            Application.Current.Resources["DockPressed"] = VM.SelectedFill;
             var primary = Frozen(Readable(_primary));
             var accent = Frozen(Readable(_accent));
             bool changed = (VM.PrimaryBrush as SolidColorBrush)?.Color != ((SolidColorBrush)primary).Color ||
