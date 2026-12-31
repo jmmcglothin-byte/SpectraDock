@@ -144,7 +144,7 @@ namespace NexusDock.Views
                 int dark = LightTheme ? 0 : 1;
                 Native.DwmSetWindowAttribute(h, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
             }
-            try { ThemeChanged?.Invoke(); } catch (Exception ex) { Log.Error("Theme refresh failed", ex); }
+            try { ThemeChanged?.Invoke(); } catch (Exception ex) { NexusDock.Services.Log.Error("Theme refresh failed", ex); }
         }
         public static readonly FontFamily Glyphs = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI");
