@@ -317,6 +317,7 @@ namespace NexusDock.Views
                     b.FontWeight = FontWeights.SemiBold;
                     b.Background = Ui.AccentSoft;
                 }
+                if (k != NavKey) b.Background = Brushes.Transparent; // menu items stay flat until selected
                 b.BorderBrush = k == NavKey ? Ui.AccentEdge : Brushes.Transparent;
                 b.Foreground = k == NavKey ? Ui.AccentText : Ui.Text;
                 b.Click += (_, _) => ShowPage(k);
