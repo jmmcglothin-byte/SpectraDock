@@ -71,6 +71,10 @@ namespace NexusDock.Services
         }
 
         /// <summary>For a .lnk returns the target exe; otherwise the path itself.</summary>
+        /// <summary>The program a shortcut pointed to, if it was read earlier this session (works after the .lnk is gone).</summary>
+        public static string KnownTarget(string path) =>
+            !string.IsNullOrEmpty(path) && LinkCache.TryGetValue(path, out var known) && !string.IsNullOrEmpty(known.Target) ? known.Target : null;
+
         public static string ResolveTarget(string path)
         {
             if (string.IsNullOrEmpty(path) || !path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return path;

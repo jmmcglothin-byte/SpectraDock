@@ -95,6 +95,7 @@ namespace NexusDock.Views
                     return false;
                 }
             }
+            if (IsMissing(entry)) return LaunchMissing(entry);
             return AppCatalog.TryLaunch(entry.Path, entry.Args, openAsApp: app, browser: browser, primaryBrowser: S.PrimaryBrowser);
         }
 
