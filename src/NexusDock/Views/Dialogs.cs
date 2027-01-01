@@ -257,7 +257,7 @@ namespace NexusDock.Views
     {
         public IntPtr Handle { get; private set; }
 
-        internal MiniOverlay(NexusDock.Models.SurfacePalette p, bool modern, object gauges)
+        internal MiniOverlay(NexusDock.Models.SurfacePalette p, bool modern, object gauges, Action notGame = null)
         {
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -333,6 +333,20 @@ namespace NexusDock.Views
             var stack = new StackPanel();
             stack.Children.Add(root);
             stack.Children.Add(_moveHint);
+            // In move mode during a full-screen app: one click says it isn't a game, and the overlay goes away for it.
+            if (notGame != null)
+            {
+                _notGame = Ui.Button("Not a game · hide overlay for this app");
+                _notGame.HorizontalAlignment = HorizontalAlignment.Center;
+                _notGame.Margin = new Thickness(0, 6, 0, 0);
+                _notGame.Padding = new Thickness(10, 4, 10, 4);
+                _notGame.FontSize = 11.5;
+                _notGame.Background = new SolidColorBrush(Color.FromArgb(0xE6, bottom.R, bottom.G, bottom.B));
+                _notGame.Foreground = new SolidColorBrush(modern ? p.Text : Color.FromRgb(234, 255, 251));
+                _notGame.Visibility = Visibility.Collapsed;
+                _notGame.Click += (_, _) => notGame();
+                stack.Children.Add(_notGame);
+            }
             Content = stack;
             MouseLeftButtonDown += (_, e) =>
             {
@@ -363,6 +377,9 @@ namespace NexusDock.Views
 
         private readonly System.Windows.Shapes.Rectangle _moveFrame;
         private readonly TextBlock _moveHint;
+        private readonly Button _notGame;
+        /// <summary>True while a full-screen app is in front (the "Not a game" button only makes sense then).</summary>
+        public bool InApp { get; set; }
         /// <summary>Raised after a drag with the overlay's new top-left corner in screen pixels.</summary>
         public event Action<int, int> Moved;
         public bool MoveMode { get; private set; }
@@ -372,6 +389,7 @@ namespace NexusDock.Views
         {
             MoveMode = on;
             _moveFrame.Visibility = _moveHint.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            if (_notGame != null) _notGame.Visibility = on && InApp ? Visibility.Visible : Visibility.Collapsed;
             Cursor = on ? System.Windows.Input.Cursors.SizeAll : null;
             if (Handle == IntPtr.Zero) return;
             int ex = Native.GetWindowLong(Handle, Native.GWL_EXSTYLE);

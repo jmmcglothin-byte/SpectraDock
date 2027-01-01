@@ -277,6 +277,11 @@ namespace NexusDock.Models
         // Game mode
         public bool GameModeEnabled { get; set; } = true;
         public bool GameOverlay { get; set; } = true;
+        /// <summary>Full-screen apps you marked as games (process names) and as not games.</summary>
+        public List<string> GameApps { get; set; } = new List<string>();
+        public List<string> NotGameApps { get; set; } = new List<string>();
+        /// <summary>Ask once, with a small banner, when an unknown app goes full screen.</summary>
+        public bool AskAboutGames { get; set; } = true;
         public string OverlayCorner { get; set; } = "TopRight";
         /// <summary>"Custom" corner: where the overlay was dragged to (top-left, screen pixels).</summary>
         public int OverlayX { get; set; } = int.MinValue;

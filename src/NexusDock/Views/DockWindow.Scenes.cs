@@ -98,7 +98,7 @@ namespace NexusDock.Views
                     next = _session.Group.EffectiveSceneMode() == "Custom" && !string.IsNullOrWhiteSpace(_session.Group.Effect)
                         ? _session.Group.Effect : _session.KeptEffect;
                 }
-                else if (_game.Active && S.GameModeEnabled && !string.IsNullOrWhiteSpace(S.GameEffect)) next = S.GameEffect;
+                else if (_game.IsGame && S.GameModeEnabled && !string.IsNullOrWhiteSpace(S.GameEffect)) next = S.GameEffect;
             }
             if (next == null)
             {

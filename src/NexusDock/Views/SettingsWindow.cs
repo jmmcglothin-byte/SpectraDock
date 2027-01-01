@@ -1027,6 +1027,36 @@ namespace NexusDock.Views
                 Actions(("Preview overlay", () => _dock.PreviewGameOverlay()), ("Move overlay", () => _dock.ToggleOverlayMove()));
             }
             Actions(("Window behavior", () => ShowPage("Layout")), ("Gaming scene", () => ShowPage("SignalRGB")));
+
+            Section("Which apps are games");
+            Hint("Every full-screen app hides the dock, but only games get the overlay and the game scene. Games installed by " +
+                 "Steam, Epic, GOG, EA, Ubisoft, Xbox, Riot and other launchers are recognized by themselves, and browsers, AI apps, " +
+                 "video players and Snipping Tool never count.");
+            Locked(Toggle("Ask about new full-screen apps", S.AskAboutGames, v => { S.AskAboutGames = v; Changed(); },
+                "A small banner asks once, without leaving your app. Ignored banners fade away."), !S.GameModeEnabled, "Full-screen detection is off.");
+            GameChips("Games", S.GameApps, "Right-click an app on the dock and choose Use game mode, or answer Yes on the banner.");
+            GameChips("Not games", S.NotGameApps, "Answer Not a game on the banner, or press Ctrl+Alt+O in the app and click Not a game.");
+        }
+
+        /// <summary>Your game / not-a-game choices as removable chips.</summary>
+        private void GameChips(string title, System.Collections.Generic.List<string> apps, string empty)
+        {
+            var wrap = new WrapPanel { Margin = new Thickness(0, 2, 0, 8) };
+            if (apps.Count == 0)
+                wrap.Children.Add(new TextBlock { Text = empty, Foreground = Ui.Dim, FontSize = 12, TextWrapping = TextWrapping.Wrap });
+            foreach (var key in apps.ToList())
+            {
+                var chip = Ui.Button(key + "   \u00D7");
+                chip.Padding = new Thickness(10, 3, 10, 3);
+                chip.Margin = new Thickness(0, 0, 6, 6);
+                chip.ToolTip = "Forget this choice";
+                chip.Click += (_, _) => { GameClassifier.Forget(S, key); Changed(); Rebuild(); };
+                wrap.Children.Add(chip);
+            }
+            var box = new StackPanel();
+            box.Children.Add(new TextBlock { Text = title, Margin = new Thickness(0, 6, 0, 4) });
+            box.Children.Add(wrap);
+            _root.Children.Add(box);
         }
 
         private void PagePcCare()

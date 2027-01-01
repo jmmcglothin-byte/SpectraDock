@@ -115,7 +115,7 @@ namespace NexusDock.Views
             // something is actually moving: being hooked to that clock keeps WPF redrawing every frame.
             IsVisibleChanged += (s, e) => EnsureRenderLoop();
 
-            _game = new GameModeService(() => OwnWindows());
+            _game = new GameModeService(() => OwnWindows(), JudgeGame);
             _context = new ContextWatcher(() => S, () => OwnWindows());
             _context.ListWanted += OnContextList;
             _context.AppFocused += FocusGroupScene;
@@ -129,6 +129,7 @@ namespace NexusDock.Views
             _downloads.Start();
             _game.Entered += OnGameEntered;
             _game.Exited += OnGameExited;
+            _game.Switched += UpdateGameExtras;
             _game.Tick += () => _overlay?.KeepOnTop();
 
             SetupTray();
@@ -358,7 +359,7 @@ namespace NexusDock.Views
 
         private IntPtr[] OwnWindows()
         {
-            var list = new List<IntPtr> { _hwnd, _overlay?.Handle ?? IntPtr.Zero };
+            var list = new List<IntPtr> { _hwnd, _overlay?.Handle ?? IntPtr.Zero, _gameAsk?.Handle ?? IntPtr.Zero };
             if (_settingsWindow != null) list.Add(new WindowInteropHelper(_settingsWindow).Handle);
             if (_editBanner != null) list.Add(new WindowInteropHelper(_editBanner).Handle);
             foreach (var f in _floats.Values) list.Add(f.Handle);
@@ -934,6 +935,16 @@ namespace NexusDock.Views
             }
             if (!Targets.IsSpecial(app.Path))
                 Item("", "Open file location", () => AppCatalog.OpenFileLocation(app.Path));
+            var gameProc = ProcessOf(app.Path);
+            if (gameProc != null && S.GameModeEnabled)
+            {
+                bool isGame = GameClassifier.Judge(gameProc, AppCatalog.ResolveTarget(app.Path), S, out _) == GameVerdict.Game;
+                Item("\uE7FC", isGame ? "Don't use game mode" : "Use game mode", () =>
+                {
+                    MarkGame(gameProc, !isGame);
+                    Notify(isGame ? $"{app.Name} won't get the game overlay." : $"{app.Name} gets the game overlay when it's full screen.");
+                });
+            }
             Item("", "Remove from dock", () => RemoveFromCurrent(app));
 
             var uninstall = UninstallService.Find(app.Path);
@@ -2244,11 +2255,7 @@ namespace NexusDock.Views
                 Hide();
                 SetFloatsVisible(false);
             }
-            if (S.GameOverlay)
-            {
-                ShowGameOverlay();
-            }
-            SyncEffects();
+            UpdateGameExtras();
         }
 
         /// <summary>On top of everything, or an ordinary window other apps can cover.</summary>
@@ -2258,7 +2265,7 @@ namespace NexusDock.Views
         private void ShowGameOverlay()
         {
             try { _overlay?.Close(); } catch { }
-            _overlay = new MiniOverlay(Palette, Modern, VM);
+            _overlay = new MiniOverlay(Palette, Modern, VM, () => { if (_game.Active) MarkGame(_game.ActiveProcess, false); });
             _overlay.Moved += (x, y) =>
             {
                 S.OverlayX = x; S.OverlayY = y; S.OverlayCorner = "Custom";
@@ -2283,6 +2290,7 @@ namespace NexusDock.Views
                 return;
             }
             if (_overlay == null || !_overlay.IsVisible) ShowGameOverlay();
+            _overlay.InApp = _game.Active;
             _overlay.SetMoveMode(true);
             // Never leave it grabbing the mouse by accident: move mode ends by itself after 30 s.
             _overlayMoveTimeout?.Stop();
@@ -2323,6 +2331,7 @@ namespace NexusDock.Views
         private void OnGameExited()
         {
             ResumeUpdateCenter();
+            CloseGameAsk();
             _overlay?.SetMoveMode(false);
             _overlay?.Hide();
             if (!_hiddenByUser)

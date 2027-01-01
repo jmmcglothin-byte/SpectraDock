@@ -63,15 +63,25 @@ namespace NexusDock.Services
 
         public event Action Entered;
         public event Action Exited;
+        /// <summary>Another full-screen app came to the front while game mode was already on.</summary>
+        public event Action Switched;
         public bool Active { get; private set; }
         public string ActiveProcess { get; private set; }
 
         private static readonly HashSet<string> Ignore = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { "explorer", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "LockApp", "TextInputHost", "NexusDock", "SpectraDock" };
 
-        public GameModeService(Func<IntPtr[]> ownWindows)
+        /// <summary>Whether the full-screen app in front is a game (gets the overlay and game scene). Fullscreen apps
+        /// that are not games still hide the dock and pause updates, as before.</summary>
+        public bool IsGame => Active && Verdict == GameVerdict.Game;
+        public GameVerdict Verdict { get; private set; } = GameVerdict.Unknown;
+        public string ActiveExe { get; private set; }
+        private readonly Func<string, string, GameVerdict> _judge;
+
+        public GameModeService(Func<IntPtr[]> ownWindows, Func<string, string, GameVerdict> judge = null)
         {
             _ownWindows = ownWindows;
+            _judge = judge;
             _callback = ForegroundChanged;
             _timer.Tick += (s, e) => Check();
         }
@@ -122,12 +132,30 @@ namespace NexusDock.Services
                 if (Active) Leave(why);
                 return;
             }
+            bool sameApp = Active && _activePid == pid;
             ActiveProcess = proc;
             WatchWindow(fg, pid);
-            if (Active) { Tick?.Invoke(); return; }
+            if (sameApp) { Tick?.Invoke(); return; }
+            ActiveExe = Native.GetProcessPath((uint)pid);
+            Verdict = _judge?.Invoke(proc, ActiveExe) ?? GameVerdict.Game;
+            if (Active)
+            {
+                // A different full-screen app took over: the dock stays hidden, only the game parts follow the new app.
+                Log.Info($"Game mode: {proc} in front ({Verdict})");
+                Switched?.Invoke();
+                return;
+            }
             Active = true;
             Entered?.Invoke();
-            Log.Info("Game mode on: " + proc);
+            Log.Info($"Game mode on: {proc} ({Verdict})");
+        }
+
+        /// <summary>Re-reads the verdict for the app in front (after you mark it as a game or not).</summary>
+        public void Rejudge()
+        {
+            if (!Active) return;
+            Verdict = _judge?.Invoke(ActiveProcess, ActiveExe) ?? GameVerdict.Game;
+            Log.Info($"Game mode: {ActiveProcess} is now {Verdict}");
         }
 
         private void Leave(string why)
