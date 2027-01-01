@@ -52,6 +52,10 @@ void Check(bool ok) { if (!ok) throw new Exception("Preset assertion failed"); }
     // Reserved Space (no dock to cut) uses the work area as is; a portrait screen turns columns into rows.
     Check(SnapLayouts.FreeArea(new Box(0,0,1920,1040), Box.Empty, 0, 4) == new Box(0,0,1920,1040));
     Check(SnapLayouts.Zone(new Box(0,0,1080,1920),0,1) == new Box(0,960,1080,960));
+    // Gaps between neighbouring zones only, none at the outer edges; bottom panels are cut off the area.
+    Check(SnapLayouts.Zone(free,0,0,4) == Box.FromLTRB(100,0,1008,1040) && SnapLayouts.Zone(free,0,1,4) == Box.FromLTRB(1012,0,1920,1040));
+    Check(SnapLayouts.AvoidPanels(new Box(0,0,3440,1440), new[] { new Box(230,1391,353,49) }, 4) == Box.FromLTRB(0,0,3440,1387));
+    Check(SnapLayouts.FitOversize(new Box(1720,0,1720,720), new Box(0,0,3440,1440), new System.Drawing.Size(1800,720)) == new Box(1640,0,1800,720));
     // Split left: two stacked zones on the left, one tall zone on the right (the mirror of split right).
     int splitLeft = 5;
     Check(SnapLayouts.Zone(free,splitLeft,0) == new Box(100,0,910,520) && SnapLayouts.Zone(free,splitLeft,1) == new Box(100,520,910,520)

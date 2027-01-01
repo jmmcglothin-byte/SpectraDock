@@ -35,17 +35,67 @@ public partial class DockWindow
         return same;
     }
 
+    private int ZoneGap => Math.Clamp(S.NudgeGap, 0, 32);
+
+    /// <summary>The space zones divide: beside the dock, and above (or beside) floating panels along the screen edges.</summary>
+    private Box ZoneArea(Box work, Box dock, IntPtr monitor)
+    {
+        var area = SnapLayouts.FreeArea(work, dock, DockEdge, ZoneGap);
+        var panels = new System.Collections.Generic.List<Box>();
+        foreach (var f in FloatingPanels)
+            if (f.IsVisible && f.Handle != IntPtr.Zero && Native.MonitorFromWindow(f.Handle, 2) == monitor && Native.GetWindowRect(f.Handle, out var fr))
+                panels.Add(BoundsOf(fr));
+        return SnapLayouts.AvoidPanels(area, panels, ZoneGap);
+    }
+
+    /// <summary>Puts a window's visible frame exactly in a zone, then checks it twice and corrects it: some apps
+    /// change their invisible borders after being restored, round their size (terminals), or won't shrink below a
+    /// minimum (those are kept against the outer edges so they don't spill off screen).</summary>
+    private bool PlaceInZone(IntPtr h, Box zone, Box area)
+    {
+        if (!VisibleBounds(h, out var visible, out var outer)) return false;
+        PlaceWindow(h, Outer(zone, visible, outer));
+        RememberZone(h, zone);
+        int pass = 0;
+        var check = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        check.Tick += (_, _) =>
+        {
+            pass++;
+            if (!_zoned.ContainsKey(h) || !VisibleBounds(h, out var v, out var o)) { check.Stop(); return; }
+            if (pass >= 3)
+            {
+                // Settled: remember where it really is (a few pixels off for apps that round their size).
+                check.Stop();
+                if (v.IntersectsWith(zone)) _zoned[h] = v;
+                return;
+            }
+            if (Close(v, zone)) { check.Stop(); return; }
+            var want = zone;
+            if (v.Width > zone.Width + 2 || v.Height > zone.Height + 2)
+            {
+                // It won't shrink that far. Keep its own size (at least as small as it got) and tuck it in.
+                want = SnapLayouts.FitOversize(zone, area, new System.Drawing.Size(Math.Max(v.Width, zone.Width), Math.Max(v.Height, zone.Height)));
+                if (pass == 1) Log.Info($"Snap zone: {Native.ClassOf(h)} keeps a minimum size {v.Width}x{v.Height} (zone {zone.Width}x{zone.Height})");
+            }
+            PlaceWindow(h, Outer(want, v, o));
+            _zoned[h] = want;
+            check.Interval = TimeSpan.FromMilliseconds(420);
+        };
+        check.Start();
+        return true;
+    }
+
+    private static bool Close(Box a, Box b) =>
+        Math.Abs(a.Left - b.Left) <= 2 && Math.Abs(a.Top - b.Top) <= 2 && Math.Abs(a.Right - b.Right) <= 2 && Math.Abs(a.Bottom - b.Bottom) <= 2;
+
+    /// <summary>The whole-window rectangle whose visible frame is `frame` (the invisible resize borders go outside).</summary>
+    private static Box Outer(Box frame, Box visible, Box outer) =>
+        new(frame.X - (visible.X - outer.X), frame.Y - (visible.Y - outer.Y),
+            frame.Width + (outer.Width - visible.Width), frame.Height + (outer.Height - visible.Height));
+
     private void RememberZone(IntPtr h, Box zone)
     {
         _zoned[h] = zone;
-        // Some apps round their size or keep a minimum; once it has settled, remember where it really is.
-        var settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        settle.Tick += (_, _) =>
-        {
-            settle.Stop();
-            if (_zoned.ContainsKey(h) && VisibleBounds(h, out var actual, out _) && actual.IntersectsWith(zone)) _zoned[h] = actual;
-        };
-        settle.Start();
         if (_zoned.Count > 48)
             foreach (var gone in System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(_zoned.Keys, k => !IsWindowAlive(k)))) _zoned.Remove(gone);
     }
@@ -118,7 +168,7 @@ public partial class DockWindow
         bool reserved = S.SwitchMode == "Reserved Space" && !_lastBand.IsEmpty; // Windows already left the band out
         if (!reserved && IsVisible && Native.MonitorFromWindow(_hwnd, 2) == monitor && Native.GetWindowRect(_hwnd, out var dr))
             dock = BoundsOf(dr);
-        _zoneArea = SnapLayouts.FreeArea(work, dock, DockEdge, Math.Clamp(S.NudgeGap, 0, 32));
+        _zoneArea = ZoneArea(work, dock, monitor);
 
         // The bar appears when the pointer comes within reach of the top of the screen, and stays while the
         // pointer is over it.
@@ -135,7 +185,7 @@ public partial class DockWindow
         var (layout, zone) = _zoneBar.HitTest(new System.Drawing.Point(cursor.X, cursor.Y));
         if (layout < 0) { _zoneTarget = Box.Empty; if (_zonePreview?.IsVisible == true) _zonePreview.Hide(); return; }
         _zoneLayout = layout; _zoneIndex = zone;
-        var target = SnapLayouts.Zone(_zoneArea, layout, zone);
+        var target = SnapLayouts.Zone(_zoneArea, layout, zone, ZoneGap);
         // Only touch the overlays when something changed: re-placing them every frame made them blink.
         if (target == _zoneTarget && _zonePreview?.IsVisible == true) return;
         _zoneTarget = target;
@@ -169,12 +219,7 @@ public partial class DockWindow
         Dispatcher.BeginInvoke(new Action(() =>
         {
             if (IsZoomed(h)) Native.ShowWindow(h, 9); // SW_RESTORE
-            if (!VisibleBounds(h, out var visible, out var outer)) return;
-            // Fill the zone with the visible frame (the invisible resize borders go outside it).
-            var to = new Box(target.X - (visible.X - outer.X), target.Y - (visible.Y - outer.Y),
-                target.Width + (outer.Width - visible.Width), target.Height + (outer.Height - visible.Height));
-            PlaceWindow(h, to);
-            RememberZone(h, target);
+            if (!PlaceInZone(h, target, area)) return;
             Log.Info($"Snap zone: window placed at {target}");
             StartSpectraFill(layout, filledZone, area, h);
         }), DispatcherPriority.Background);
@@ -191,7 +236,7 @@ public partial class DockWindow
         if (!Native.GetMonitorInfo(monitor, ref info)) return;
         Box dock = Box.Empty;
         if (!(S.SwitchMode == "Reserved Space" && !_lastBand.IsEmpty) && Native.GetWindowRect(_hwnd, out var dr)) dock = BoundsOf(dr);
-        var area = SnapLayouts.FreeArea(BoundsOf(info.rcWork), dock, DockEdge, Math.Clamp(S.NudgeGap, 0, 32));
+        var area = ZoneArea(BoundsOf(info.rcWork), dock, monitor);
         var bar = _zoneBar = new SnapZoneBar(Palette, _primary, VM.TileFill, VM.TileEdge);
         var preview = _zonePreview = new SnapZonePreview(_primary, Palette.LightMode);
         bar.Reveal(area);
@@ -203,7 +248,7 @@ public partial class DockWindow
         {
             var (l, z) = steps[step];
             bar.Highlight(l, z);
-            preview.ShowAt(SnapLayouts.Zone(area, l, z));
+            preview.ShowAt(SnapLayouts.Zone(area, l, z, ZoneGap));
             bar.Raise();
         }
         timer.Tick += (_, _) =>
@@ -236,21 +281,16 @@ public partial class DockWindow
             var windows = FillCandidates(used);
             if (empty.Count == 0 || windows.Count == 0) { picker.End(); return; }
             step++;
-            picker.ShowFor(SnapLayouts.Zone(area, layout, empty[0]), step, total, windows);
+            picker.ShowFor(SnapLayouts.Zone(area, layout, empty[0], ZoneGap), step, total, windows);
         }
         picker.Picked += h =>
         {
-            var zone = SnapLayouts.Zone(area, layout, empty[0]);
+            var zone = SnapLayouts.Zone(area, layout, empty[0], ZoneGap);
             empty.RemoveAt(0);
             used.Add(h);
             last = h;
             if (Native.IsIconic(h) || IsZoomed(h)) Native.ShowWindow(h, 9); // SW_RESTORE
-            if (VisibleBounds(h, out var visible, out var outer))
-            {
-                PlaceWindow(h, new Box(zone.X - (visible.X - outer.X), zone.Y - (visible.Y - outer.Y),
-                    zone.Width + (outer.Width - visible.Width), zone.Height + (outer.Height - visible.Height)));
-                RememberZone(h, zone);
-            }
+            PlaceInZone(h, zone, area);
             Next();
         };
         picker.Closed += (_, _) =>
