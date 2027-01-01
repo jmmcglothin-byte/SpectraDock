@@ -30,7 +30,7 @@ namespace NexusDock.Views
         private string _effectBeforeOverride;
         private readonly Settings S = new() { SignalRgbEnabled = true, NormalEffect = "Home", AlertsEnabled = true, AlertEffect = "Warning" };
         private readonly Game _game = new();
-        private sealed class Game { public bool Active { get; set; } }
+        private sealed class Game { public bool Active { get; set; } public bool IsGame => Active; }
         private sealed class Gauge { public bool IsAlert { get; set; } }
         private readonly (Gauge Cpu, Gauge Gpu, Gauge Ram) VM = (new(), new(), new());
 
